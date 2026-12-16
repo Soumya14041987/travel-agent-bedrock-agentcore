@@ -268,6 +268,13 @@
       <div class="card chat">
         <div class="crumb" style="padding:12px 16px 0;margin:0"><strong id="chatTitle">New conversation</strong> <span id="chatId" class="muted"></span></div>
         <div id="log" aria-live="polite" aria-label="Conversation"></div>
+        <div id="chatKey" class="notice hidden" style="margin:0 12px 8px">
+          <label for="chatKeyInput"><strong>Enter the access key once to chat.</strong> It is saved in this browser only.</label>
+          <div style="display:flex;gap:8px;margin-top:6px">
+            <input id="chatKeyInput" class="input" type="password" autocomplete="current-password" aria-label="Access key">
+            <button class="btn small" id="chatKeySave" type="button">Save key</button>
+          </div>
+        </div>
         <form class="composer" id="composer">
           <label for="prompt" class="sr-only">Ask the assistant</label>
           <textarea id="prompt" rows="1" maxlength="2000" placeholder="Ask about flights, hotels, weather, or a booking…"></textarea>
@@ -657,7 +664,20 @@
       done(esc(err.message), err.message, true);
     } finally { busy = false; $("send").disabled = false; prompt.focus(); }
   }
-  $("composer").addEventListener("submit", (e) => { e.preventDefault(); const v = prompt.value; prompt.value = ""; grow(); ask(v); });
+  // Inline access-key box for the Assistant: no modal, and the typed message is kept.
+  function refreshChatKey() { $("chatKey").classList.toggle("hidden", !!localStorage.getItem(K.key)); }
+  function saveChatKey() {
+    const v = $("chatKeyInput").value.trim();
+    if (!v) { toast("Enter the access key."); return; }
+    localStorage.setItem(K.key, v); $("chatKeyInput").value = ""; refreshChatKey(); prompt.focus();
+  }
+  $("chatKeySave").addEventListener("click", saveChatKey);
+  $("chatKeyInput").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); saveChatKey(); } });
+  $("composer").addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!localStorage.getItem(K.key)) { refreshChatKey(); $("chatKeyInput").focus(); return; }
+    const v = prompt.value; prompt.value = ""; grow(); ask(v);
+  });
   prompt.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("composer").requestSubmit(); } });
   function grow() { prompt.style.height = "auto"; prompt.style.height = Math.min(prompt.scrollHeight, 160) + "px"; prompt.style.overflowY = prompt.scrollHeight > 160 ? "auto" : "hidden"; }
   prompt.addEventListener("input", grow);
@@ -668,7 +688,7 @@
     const go = el.dataset.go;
     if (go === "flights" || go === "hotels") { setMode(go); show("view-search"); }
     else if (go === "trips") { renderBookings(); show("view-trips"); }
-    else if (go === "assistant") { if (!trips.length) $("newTrip").click(); else openTrip(currentTrip || trips[0].id); show("view-assistant"); }
+    else if (go === "assistant") { if (!trips.length) $("newTrip").click(); else openTrip(currentTrip || trips[0].id); show("view-assistant"); refreshChatKey(); }
   }));
   $("keyBtn").addEventListener("click", () => ensureKey(true));
 
