@@ -146,6 +146,13 @@
     nav.tabs { overflow-x: auto; }
     .bar-inner { gap: 10px; }
   }
+  @media print {
+    header.bar, aside, nav, .no-print, .hero, .composer, dialog, .toast, #view-search, #view-results, #view-assistant, #view-signin { display: none !important; }
+    body { background: #fff; color: #000; }
+    main { margin: 0; max-width: none; padding: 0; }
+    #view-trips { display: block !important; }
+    .card { box-shadow: none; }
+  }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
 </head>
@@ -223,6 +230,7 @@
     </form>
 
     <div class="chips" id="popular" aria-label="Popular searches"></div>
+    <div class="chips" id="savedSearches" aria-label="Saved searches"></div>
   </section>
 
   <!-- RESULTS -->
@@ -246,7 +254,7 @@
         </select>
       </aside>
       <div>
-        <div class="results-head"><h2 id="resTitle"></h2><span class="muted" id="resCount"></span></div>
+        <div class="results-head"><h2 id="resTitle"></h2><span class="muted" id="resCount"></span><button class="btn ghost small no-print" id="saveSearch" type="button">Save search</button></div>
         <div id="resList" aria-live="polite"></div>
       </div>
     </div>
@@ -313,7 +321,7 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const K = { trips: "ta.trips", bookings: "ta.bookings", theme: "ta.theme", traveler: "ta.traveler" };
+  const K = { trips: "ta.trips", bookings: "ta.bookings", saved: "ta.savedSearches", theme: "ta.theme", traveler: "ta.traveler" };
   const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -438,6 +446,36 @@
       window.scrollTo({ top: 0, behavior: "smooth" });
     }));
   }
+
+  // ---------- saved searches ----------
+  function saveSearch() {
+    const isHotel = state.mode === "hotels";
+    const entry = isHotel
+      ? { mode: "hotels", label: `🏨 ${state.lastHotel.city} · ${state.lastHotel.check_in} → ${state.lastHotel.check_out}`, params: state.lastHotel }
+      : { mode: "flights", label: `✈️ ${state.lastFlight.origin} → ${state.lastFlight.destination} · ${state.lastFlight.depart_date}`, params: state.lastFlight };
+    const list = load(K.saved, []);
+    if (list.some((x) => x.label === entry.label)) { toast("This search is already saved."); return; }
+    save(K.saved, [entry, ...list].slice(0, 6));
+    renderSaved(); toast("Search saved.");
+  }
+  function renderSaved() {
+    const list = load(K.saved, []);
+    const box = $("savedSearches");
+    box.innerHTML = list.map((x, i) => `<button class="chip" type="button" data-saved="${i}">${esc(x.label)}</button>`).join("");
+    box.querySelectorAll("[data-saved]").forEach((b) => b.addEventListener("click", () => runSaved(list[Number(b.dataset.saved)])));
+  }
+  function runSaved(x) {
+    if (x.mode === "hotels") {
+      setMode("hotels");
+      $("hCity").value = x.params.city; $("hIn").value = x.params.check_in; $("hOut").value = x.params.check_out;
+      $("hGuests").textContent = String(x.params.guests); $("hotelForm").requestSubmit();
+    } else {
+      setMode("flights");
+      $("fOrigin").value = x.params.origin; $("fDest").value = x.params.destination; $("fDate").value = x.params.depart_date;
+      $("fPax").textContent = String(x.params.passengers); $("flightForm").requestSubmit();
+    }
+  }
+  $("saveSearch").addEventListener("click", saveSearch);
 
   // ---------- search ----------
   $("segFlights").addEventListener("click", () => setMode("flights"));
@@ -619,7 +657,9 @@
         <div><span>Status</span><span>${esc(current.status)}${current.duplicate ? " (already recorded)" : ""}</span></div>
         <div class="total"><span>Total paid</span><span>${inr.format(current.total_inr)}</span></div>
       </div>
-      <p class="muted">Reference <strong>${esc(current.booking_id)}</strong></p>`;
+      <p class="muted">Reference <strong>${esc(current.booking_id)}</strong></p>
+      <button class="btn ghost small no-print" id="printItinerary" type="button">Print itinerary</button>`;
+    $("printItinerary").addEventListener("click", () => window.print());
   }
 
   // ---------- assistant ----------
@@ -719,6 +759,7 @@
     initForms();
     setMode("flights");
     renderBookings();
+    renderSaved();
     grow();
     updateAuthUI();
     show(auth.idToken ? "view-search" : "view-signin");
