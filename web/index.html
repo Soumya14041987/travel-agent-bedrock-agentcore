@@ -162,7 +162,6 @@
     </nav>
     <div class="bar-right">
       <button class="pill" id="theme" type="button" aria-label="Toggle light or dark theme">Theme</button>
-      <button class="pill" id="keyBtn" type="button">Access key</button>
     </div>
   </div>
 </header>
@@ -268,13 +267,6 @@
       <div class="card chat">
         <div class="crumb" style="padding:12px 16px 0;margin:0"><strong id="chatTitle">New conversation</strong> <span id="chatId" class="muted"></span></div>
         <div id="log" aria-live="polite" aria-label="Conversation"></div>
-        <div id="chatKey" class="notice hidden" style="margin:0 12px 8px">
-          <label for="chatKeyInput"><strong>Enter the access key once to chat.</strong> It is saved in this browser only.</label>
-          <div style="display:flex;gap:8px;margin-top:6px">
-            <input id="chatKeyInput" class="input" type="password" autocomplete="current-password" aria-label="Access key">
-            <button class="btn small" id="chatKeySave" type="button">Save key</button>
-          </div>
-        </div>
         <form class="composer" id="composer">
           <label for="prompt" class="sr-only">Ask the assistant</label>
           <textarea id="prompt" rows="1" maxlength="2000" placeholder="Ask about flights, hotels, weather, or a booking…"></textarea>
@@ -302,16 +294,6 @@
   </div>
 </dialog>
 
-<!-- Access key -->
-<dialog id="keyDlg" aria-labelledby="keyTitle">
-  <form method="dialog" class="dlg" id="keyForm">
-    <h2 id="keyTitle">Enter your access key</h2>
-    <p class="muted">Searching and booking need the access key for this app. It's kept only in this browser.</p>
-    <label class="lbl" for="keyInput">Access key</label>
-    <input id="keyInput" class="input" type="password" autocomplete="current-password" style="margin-top:6px">
-    <div class="row"><button class="btn" value="ok">Continue</button></div>
-  </form>
-</dialog>
 
 <div id="toast" class="toast hidden" role="status"></div>
 
@@ -319,7 +301,7 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const K = { key: "ta.accessKey", trips: "ta.trips", bookings: "ta.bookings", theme: "ta.theme", traveler: "ta.traveler" };
+  const K = { trips: "ta.trips", bookings: "ta.bookings", theme: "ta.theme", traveler: "ta.traveler" };
   const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -337,15 +319,9 @@
   let busy = false;
 
   // ---------- API ----------
-  // needKey: only booking and chat ask for the access key. Search and quotes run without it.
-  async function api(path, body, needKey = false) {
-    const key = needKey ? await ensureKey() : (localStorage.getItem(K.key) || "");
-    if (needKey && !key) throw new Error("Enter the access key to confirm a booking or send a message.");
-    const headers = { "content-type": "application/json" };
-    if (key) headers["x-access-key"] = key;
-    const res = await fetch(path, { method: "POST", headers, body: JSON.stringify(body) });
+  async function api(path, body) {
+    const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const data = await res.json().catch(() => ({}));
-    if (res.status === 401) { localStorage.removeItem(K.key); throw new Error("Access key was not accepted. Use Access key to enter it again."); }
     if (!res.ok || data.error) throw new Error(data.error || "Something went wrong. Please try again.");
     return data;
   }
@@ -354,22 +330,6 @@
     catalog = await res.json();
   }
 
-  // ---------- access key ----------
-  const keyDlg = $("keyDlg");
-  function ensureKey(force) {
-    const stored = localStorage.getItem(K.key);
-    if (stored && !force) return Promise.resolve(stored);
-    return new Promise((resolve) => {
-      $("keyInput").value = "";
-      keyDlg.addEventListener("close", function onClose() {
-        keyDlg.removeEventListener("close", onClose);
-        const v = $("keyInput").value.trim();
-        if (keyDlg.returnValue === "ok" && v) { localStorage.setItem(K.key, v); resolve(v); }
-        else resolve(localStorage.getItem(K.key) || "");
-      });
-      keyDlg.showModal(); $("keyInput").focus();
-    });
-  }
 
   // ---------- navigation ----------
   const views = ["view-search", "view-results", "view-trips", "view-assistant"];
@@ -564,7 +524,7 @@
       const booked = await api("/api/book", {
         hotel_id: p.hotel.hotel_id, check_in: p.L.check_in, check_out: p.L.check_out, guests: p.L.guests,
         amount_inr: p.quote.total_inr, idempotency_key: p.key,
-      }, true);
+      });
       bookings.unshift({ ...booked, city: p.L.city, saved_at: new Date().toISOString() });
       save(K.bookings, bookings);
       reviewDlg.close();
@@ -656,7 +616,7 @@
     const done = (html, plain, err, tools) => { typing.remove(); bubble("agent", html, err ? "error" : ""); t.messages.push({ role: "agent", text: plain, error: err, tools }); save(K.trips, trips); };
     try {
       const traveler = localStorage.getItem(K.traveler) || "traveler-001";
-      const data = await api("/api/chat", { prompt: text, traveler_id: traveler, trip_id: currentTrip }, true);
+      const data = await api("/api/chat", { prompt: text, traveler_id: traveler, trip_id: currentTrip });
       const tools = (data.tools_used || []).map((x) => x.split("___").pop());
       const badges = tools.length ? `<div style="margin-top:6px">${tools.map((x) => `<span class="tag">${esc(x)}</span>`).join("")}</div>` : "";
       done(md(data.answer || "(no answer)") + badges, data.answer || "", false, tools);
@@ -664,18 +624,8 @@
       done(esc(err.message), err.message, true);
     } finally { busy = false; $("send").disabled = false; prompt.focus(); }
   }
-  // Inline access-key box for the Assistant: no modal, and the typed message is kept.
-  function refreshChatKey() { $("chatKey").classList.toggle("hidden", !!localStorage.getItem(K.key)); }
-  function saveChatKey() {
-    const v = $("chatKeyInput").value.trim();
-    if (!v) { toast("Enter the access key."); return; }
-    localStorage.setItem(K.key, v); $("chatKeyInput").value = ""; refreshChatKey(); prompt.focus();
-  }
-  $("chatKeySave").addEventListener("click", saveChatKey);
-  $("chatKeyInput").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); saveChatKey(); } });
   $("composer").addEventListener("submit", (e) => {
     e.preventDefault();
-    if (!localStorage.getItem(K.key)) { refreshChatKey(); $("chatKeyInput").focus(); return; }
     const v = prompt.value; prompt.value = ""; grow(); ask(v);
   });
   prompt.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("composer").requestSubmit(); } });
@@ -688,9 +638,8 @@
     const go = el.dataset.go;
     if (go === "flights" || go === "hotels") { setMode(go); show("view-search"); }
     else if (go === "trips") { renderBookings(); show("view-trips"); }
-    else if (go === "assistant") { if (!trips.length) $("newTrip").click(); else openTrip(currentTrip || trips[0].id); show("view-assistant"); refreshChatKey(); }
+    else if (go === "assistant") { if (!trips.length) $("newTrip").click(); else openTrip(currentTrip || trips[0].id); show("view-assistant"); }
   }));
-  $("keyBtn").addEventListener("click", () => ensureKey(true));
 
   // theme
   const root = document.documentElement;
