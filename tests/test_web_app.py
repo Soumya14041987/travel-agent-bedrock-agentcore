@@ -82,10 +82,13 @@ def test_flight_search_returns_offers_without_llm(monkeypatch):
     assert len(data["offers"]) == 3
 
 
-def test_structured_search_needs_key(monkeypatch):
+def test_search_and_quote_are_public_but_booking_needs_key(monkeypatch):
     monkeypatch.setenv("ACCESS_KEY", KEY)
-    res = post("/api/search/flights", {"origin": "DEL", "destination": "GOI", "depart_date": "2030-01-15"}, key="wrong")
-    assert res["statusCode"] == 401
+    search = {"origin": "DEL", "destination": "GOI", "depart_date": "2030-01-15"}
+    assert post("/api/search/flights", search, key=None)["statusCode"] == 200
+    assert post("/api/quote", {"hotel_id": "HTL-GOA-02", "check_in": "2030-03-01", "check_out": "2030-03-03", "guests": 2}, key=None)["statusCode"] == 200
+    book = {"hotel_id": "HTL-MUM-01", "check_in": "2030-02-01", "check_out": "2030-02-04", "guests": 2, "amount_inr": 36000, "idempotency_key": "cap-test-0002"}
+    assert post("/api/book", book, key=None)["statusCode"] == 401
 
 
 def test_tool_validation_error_is_a_400(monkeypatch):

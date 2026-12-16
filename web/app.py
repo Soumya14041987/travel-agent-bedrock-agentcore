@@ -9,7 +9,8 @@ One Lambda behind a Lambda Function URL:
 - POST /api/book              hotel booking (idempotent; the Lambda enforces the booking cap)
 - POST /api/chat              chat with the AgentCore Runtime agent
 
-Every /api route except /api/catalog needs the x-access-key header.
+Routes that read the catalogue (search, quote) and /api/catalog are public.
+Booking and chat need the x-access-key header.
 Environment variables:
 - RUNTIME_ARN: AgentCore Runtime for chat
 - ACCESS_KEY:  shared key the browser sends
@@ -85,6 +86,10 @@ TOOL_ROUTES = {
 }
 
 
+# Read-only routes need no key: they only read mock catalogue data. Booking and chat keep the key.
+PUBLIC_ROUTES = {"/api/search/flights", "/api/search/hotels", "/api/quote"}
+
+
 def _tool(name: str, body: dict) -> dict:
     try:
         result = tools.TOOLS[name](body)
@@ -135,7 +140,7 @@ def lambda_handler(event, context):
         return _json(200, _catalog())
 
     if method == "POST" and (path == "/api/chat" or path in TOOL_ROUTES):
-        if not _authorized(headers):
+        if path not in PUBLIC_ROUTES and not _authorized(headers):
             return _json(401, {"error": "Access key missing or wrong."})
         try:
             body = json.loads(event.get("body") or "{}")
