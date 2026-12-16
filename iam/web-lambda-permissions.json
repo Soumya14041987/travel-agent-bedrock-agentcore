@@ -1,0 +1,20 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "InvokeTravelAgentRuntime",
+      "Effect": "Allow",
+      "Action": "bedrock-agentcore:InvokeAgentRuntime",
+      "Resource": [
+        "arn:aws:bedrock-agentcore:us-east-1:054037100898:runtime/TravelAgent_default_agent-D737N28dEM",
+        "arn:aws:bedrock-agentcore:us-east-1:054037100898:runtime/TravelAgent_default_agent-D737N28dEM/runtime-endpoint/*"
+      ]
+    },
+    {
+      "Sid": "BookingIdempotencyTable",
+      "Effect": "Allow",
+      "Action": ["dynamodb:GetItem", "dynamodb:PutItem"],
+      "Resource": "arn:aws:dynamodb:us-east-1:054037100898:table/travel-booking-idempotency"
+    }
+  ]
+}

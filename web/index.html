@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TravelAgent · Flights, hotels and trips</title>
+<meta name="description" content="Search flights and hotels, compare prices, book with a clear total, and keep your trips in one place.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%9C%88%EF%B8%8F%3C/text%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #f4f6f8; --panel: #ffffff; --ink: #14202b; --muted: #5d6b78; --line: #dde3ea;
+    --accent: #0f766e; --accent-ink: #ffffff; --accent-soft: #e6f4f2; --accent-2: #f59e0b;
+    --danger: #b42318; --ok: #067647; --shadow: 0 1px 2px rgba(20,32,43,.06), 0 6px 20px rgba(20,32,43,.07);
+    --radius: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0c1418; --panel: #122027; --ink: #e8f0f3; --muted: #9bb0ba; --line: #22363f;
+      --accent: #2dd4bf; --accent-ink: #062a26; --accent-soft: #123a37; --accent-2: #fbbf24;
+      --danger: #f87171; --ok: #4ade80; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 6px 20px rgba(0,0,0,.35);
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0c1418; --panel: #122027; --ink: #e8f0f3; --muted: #9bb0ba; --line: #22363f;
+    --accent: #2dd4bf; --accent-ink: #062a26; --accent-soft: #123a37; --accent-2: #fbbf24;
+    --danger: #f87171; --ok: #4ade80; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 6px 20px rgba(0,0,0,.35);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body { font: 15px/1.5 ui-sans-serif, -apple-system, "Segoe UI", Roboto, system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: 2px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* top bar */
+  header.bar { background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 10; }
+  .bar-inner { max-width: 1200px; margin: 0 auto; padding: 0 20px; display: flex; align-items: center; gap: 24px; height: 64px; }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; text-decoration: none; color: var(--ink); }
+  .logo-mark { width: 34px; height: 34px; border-radius: 10px; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font-size: 17px; }
+  nav.tabs { display: flex; gap: 4px; }
+  nav.tabs button {
+    background: none; border: 0; padding: 9px 14px; border-radius: 10px; cursor: pointer; color: var(--muted); font-weight: 600;
+  }
+  nav.tabs button:hover { color: var(--ink); background: var(--accent-soft); }
+  nav.tabs button[aria-selected="true"] { color: var(--accent); background: var(--accent-soft); }
+  .bar-right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .pill { border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 7px 12px; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--ink); }
+  .pill:hover { border-color: var(--accent); }
+
+  /* hero */
+  .hero { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 88%, #000), color-mix(in srgb, var(--accent) 55%, #103a44)); color: #fff; padding: 36px 20px 120px; }
+  .hero-inner { max-width: 1200px; margin: 0 auto; }
+  .hero h1 { font-size: 30px; margin: 0 0 6px; letter-spacing: -.01em; }
+  .hero p { margin: 0; opacity: .9; }
+  main { max-width: 1200px; margin: -96px auto 40px; padding: 0 20px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .search { padding: 18px; }
+  .seg { display: inline-flex; background: var(--bg); border-radius: 12px; padding: 4px; gap: 4px; margin-bottom: 16px; }
+  .seg button { border: 0; background: none; padding: 8px 16px; border-radius: 9px; cursor: pointer; font-weight: 700; color: var(--muted); }
+  .seg button[aria-pressed="true"] { background: var(--panel); color: var(--accent); box-shadow: var(--shadow); }
+  .fields { display: grid; grid-template-columns: 1.3fr 1.3fr 1fr 1fr auto; gap: 10px; align-items: end; }
+  .fields.hotel { grid-template-columns: 1.5fr 1fr 1fr 1fr auto; }
+  .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .field label, .lbl { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .input { width: 100%; padding: 11px 12px; border: 1px solid var(--line); border-radius: 11px; background: var(--panel); }
+  .input:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
+  .stepper { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 11px; overflow: hidden; }
+  .stepper button { border: 0; background: var(--bg); width: 40px; height: 42px; cursor: pointer; font-size: 18px; }
+  .stepper span { flex: 1; text-align: center; font-weight: 700; }
+  .btn { border: 0; border-radius: 11px; padding: 12px 22px; cursor: pointer; font-weight: 700; background: var(--accent); color: var(--accent-ink); transition: transform .12s, opacity .2s; white-space: nowrap; }
+  .btn:hover { transform: translateY(-1px); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+  .btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  .btn.small { padding: 8px 14px; font-size: 14px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .chip { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 7px 12px; cursor: pointer; font-size: 13px; }
+  .chip:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* results */
+  .results { display: grid; grid-template-columns: 260px 1fr; gap: 18px; margin-top: 18px; }
+  aside.filters { padding: 16px; align-self: start; position: sticky; top: 84px; }
+  .filters h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 14px 0 8px; }
+  .filters h3:first-child { margin-top: 0; }
+  .check { display: flex; gap: 8px; align-items: center; padding: 4px 0; font-size: 14px; }
+  .results-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+  .results-head h2 { margin: 0; font-size: 20px; }
+  .muted { color: var(--muted); }
+  .offer { display: grid; grid-template-columns: 1fr auto; gap: 14px; padding: 16px 18px; margin-bottom: 12px; align-items: center; }
+  .offer h4 { margin: 0 0 4px; font-size: 16px; }
+  .offer .meta { color: var(--muted); font-size: 13px; }
+  .price { text-align: right; }
+  .price .amt { font-size: 22px; font-weight: 800; }
+  .price .sub { font-size: 12px; color: var(--muted); }
+  .tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); margin-right: 6px; }
+  .tag.warn { background: color-mix(in srgb, var(--accent-2) 22%, transparent); color: var(--accent-2); }
+  .empty-state { text-align: center; padding: 40px 20px; color: var(--muted); }
+  .skeleton { height: 92px; border-radius: var(--radius); background: linear-gradient(90deg, var(--panel), var(--bg), var(--panel)); background-size: 200% 100%; animation: sh 1.2s infinite; margin-bottom: 12px; border: 1px solid var(--line); }
+  @keyframes sh { to { background-position: -200% 0; } }
+  .crumb { font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+  .crumb button { background: none; border: 0; color: var(--accent); cursor: pointer; padding: 0; font-weight: 600; }
+
+  /* trips + assistant */
+  .split { display: grid; grid-template-columns: 300px 1fr; gap: 18px; margin-top: 18px; min-height: 60vh; }
+  .list { padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .item { text-align: left; border: 1px solid transparent; background: none; border-radius: 10px; padding: 10px; cursor: pointer; }
+  .item:hover { background: var(--accent-soft); }
+  .item[aria-current="true"] { background: var(--accent-soft); border-color: var(--line); }
+  .item small { display: block; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chat { display: flex; flex-direction: column; height: 62vh; }
+  #log { flex: 1; overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+  .msg { display: flex; gap: 10px; max-width: 780px; }
+  .msg.user { align-self: flex-end; flex-direction: row-reverse; }
+  .msg .av { width: 30px; height: 30px; flex: none; border-radius: 9px; background: var(--accent-soft); display: grid; place-items: center; }
+  .bubble { border: 1px solid var(--line); background: var(--bg); border-radius: 14px; padding: 10px 14px; min-width: 0; overflow-wrap: anywhere; }
+  .msg.user .bubble { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+  .bubble p { margin: 0 0 6px; } .bubble p:last-child { margin-bottom: 0; }
+  .bubble ul, .bubble ol { margin: 4px 0 6px; padding-left: 20px; }
+  .bubble table { border-collapse: collapse; width: 100%; font-size: 14px; margin: 4px 0; }
+  .bubble th, .bubble td { border-bottom: 1px solid var(--line); padding: 5px 8px; text-align: left; }
+  .bubble.error { border-color: var(--danger); color: var(--danger); }
+  .composer { display: flex; gap: 10px; padding: 12px; border-top: 1px solid var(--line); }
+  #prompt { flex: 1; resize: none; min-height: 44px; max-height: 160px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 11px; background: var(--panel); overflow-y: hidden; }
+  .dots span { display: inline-block; width: 6px; height: 6px; margin: 0 2px; border-radius: 50%; background: var(--muted); animation: b 1s infinite; }
+  .dots span:nth-child(2) { animation-delay: .15s; } .dots span:nth-child(3) { animation-delay: .3s; }
+  @keyframes b { 0%,80%,100% { opacity: .3; } 40% { opacity: 1; } }
+
+  /* dialogs */
+  dialog { border: 1px solid var(--line); border-radius: 18px; background: var(--panel); color: var(--ink); padding: 0; width: min(520px, calc(100% - 32px)); box-shadow: var(--shadow); }
+  dialog::backdrop { background: rgba(5,12,16,.5); }
+  .dlg { padding: 22px; }
+  .dlg h2 { margin: 0 0 4px; font-size: 20px; }
+  .rows { margin: 14px 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .rows div { display: flex; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .rows div:last-child { border-bottom: 0; }
+  .rows .total { font-weight: 800; font-size: 16px; background: var(--accent-soft); }
+  .row { display: flex; gap: 10px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
+  .notice { border-radius: 10px; padding: 10px 12px; font-size: 14px; background: var(--accent-soft); }
+  .notice.bad { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--panel); padding: 12px 18px; border-radius: 12px; box-shadow: var(--shadow); z-index: 50; max-width: 90vw; }
+  .hidden { display: none !important; }
+
+  @media (max-width: 900px) {
+    .fields, .fields.hotel { grid-template-columns: 1fr 1fr; }
+    .results, .split { grid-template-columns: 1fr; }
+    aside.filters { position: static; }
+    nav.tabs { overflow-x: auto; }
+    .bar-inner { gap: 10px; }
+  }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="bar-inner">
+    <a class="logo" href="#" data-go="flights" aria-label="TravelAgent home"><span class="logo-mark" aria-hidden="true">✈️</span>TravelAgent</a>
+    <nav class="tabs" aria-label="Sections" role="tablist">
+      <button role="tab" data-go="flights" aria-selected="true">Flights</button>
+      <button role="tab" data-go="hotels" aria-selected="false">Hotels</button>
+      <button role="tab" data-go="trips" aria-selected="false">My trips</button>
+      <button role="tab" data-go="assistant" aria-selected="false">Assistant</button>
+    </nav>
+    <div class="bar-right">
+      <button class="pill" id="theme" type="button" aria-label="Toggle light or dark theme">Theme</button>
+      <button class="pill" id="keyBtn" type="button">Access key</button>
+    </div>
+  </div>
+</header>
+
+<section class="hero" aria-hidden="true">
+  <div class="hero-inner">
+    <h1 id="heroTitle">Book flights and hotels in one place</h1>
+    <p id="heroSub">Compare fares, see the full total before you pay, and keep every trip in one list.</p>
+  </div>
+</section>
+
+<main>
+  <!-- SEARCH -->
+  <section id="view-search" class="card search" aria-label="Search">
+    <div class="seg" role="group" aria-label="What are you searching for?">
+      <button type="button" id="segFlights" aria-pressed="true">✈️ Flights</button>
+      <button type="button" id="segHotels" aria-pressed="false">🏨 Hotels</button>
+    </div>
+
+    <form id="flightForm" class="fields" novalidate>
+      <div class="field"><label for="fOrigin">From</label><select id="fOrigin" class="input" required></select></div>
+      <div class="field"><label for="fDest">To</label><select id="fDest" class="input" required></select></div>
+      <div class="field"><label for="fDate">Departure</label><input id="fDate" class="input" type="date" required></div>
+      <div class="field">
+        <span class="lbl" id="fPaxLbl">Travellers</span>
+        <div class="stepper" role="group" aria-labelledby="fPaxLbl">
+          <button type="button" data-step="fPax" data-d="-1" aria-label="Fewer travellers">−</button>
+          <span id="fPax" aria-live="polite">1</span>
+          <button type="button" data-step="fPax" data-d="1" aria-label="More travellers">+</button>
+        </div>
+      </div>
+      <button class="btn" type="submit">Search flights</button>
+    </form>
+
+    <form id="hotelForm" class="fields hotel hidden" novalidate>
+      <div class="field"><label for="hCity">City</label><select id="hCity" class="input" required></select></div>
+      <div class="field"><label for="hIn">Check-in</label><input id="hIn" class="input" type="date" required></div>
+      <div class="field"><label for="hOut">Check-out</label><input id="hOut" class="input" type="date" required></div>
+      <div class="field">
+        <span class="lbl" id="hGuestLbl">Guests</span>
+        <div class="stepper" role="group" aria-labelledby="hGuestLbl">
+          <button type="button" data-step="hGuests" data-d="-1" aria-label="Fewer guests">−</button>
+          <span id="hGuests" aria-live="polite">2</span>
+          <button type="button" data-step="hGuests" data-d="1" aria-label="More guests">+</button>
+        </div>
+      </div>
+      <button class="btn" type="submit">Search hotels</button>
+    </form>
+
+    <div class="chips" id="popular" aria-label="Popular searches"></div>
+  </section>
+
+  <!-- RESULTS -->
+  <section id="view-results" class="hidden" aria-label="Results">
+    <div class="crumb"><button type="button" id="backSearch">← Change search</button></div>
+    <div class="results">
+      <aside class="card filters" aria-label="Filters">
+        <div id="filterFlights">
+          <h3>Airlines</h3>
+          <div id="airlineBox"></div>
+        </div>
+        <div id="filterHotels" class="hidden">
+          <h3>Max price per night</h3>
+          <input id="priceCap" type="range" min="1000" max="20000" step="500" value="20000" aria-describedby="capOut" style="width:100%">
+          <div class="muted" id="capOut"></div>
+        </div>
+        <h3>Sort by</h3>
+        <select id="sort" class="input" aria-label="Sort results">
+          <option value="price">Lowest price</option>
+          <option value="name">Name A–Z</option>
+        </select>
+      </aside>
+      <div>
+        <div class="results-head"><h2 id="resTitle"></h2><span class="muted" id="resCount"></span></div>
+        <div id="resList" aria-live="polite"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TRIPS -->
+  <section id="view-trips" class="hidden" aria-label="My trips">
+    <div class="split">
+      <div class="card list">
+        <p class="lbl" style="padding:4px 6px">Bookings</p>
+        <div id="bookingList"></div>
+      </div>
+      <div class="card" style="padding:18px">
+        <h2 style="margin:0 0 6px;font-size:20px">Your bookings</h2>
+        <p class="muted" style="margin:0 0 14px">Hotel bookings are confirmed here. Flight search results are saved only if you book a hotel for the same trip.</p>
+        <div id="bookingDetail"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ASSISTANT -->
+  <section id="view-assistant" class="hidden" aria-label="Assistant">
+    <div class="split">
+      <div class="card list">
+        <p class="lbl" style="padding:4px 6px">Conversations</p>
+        <button class="btn small" id="newTrip" type="button" style="margin:4px 6px 8px">+ New conversation</button>
+        <div id="tripList"></div>
+      </div>
+      <div class="card chat">
+        <div class="crumb" style="padding:12px 16px 0;margin:0"><strong id="chatTitle">New conversation</strong> <span id="chatId" class="muted"></span></div>
+        <div id="log" aria-live="polite" aria-label="Conversation"></div>
+        <form class="composer" id="composer">
+          <label for="prompt" class="sr-only">Ask the assistant</label>
+          <textarea id="prompt" rows="1" maxlength="2000" placeholder="Ask about flights, hotels, weather, or a booking…"></textarea>
+          <button class="btn" id="send" type="submit">Send</button>
+        </form>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- Booking review (hotels) -->
+<dialog id="reviewDlg" aria-labelledby="reviewTitle">
+  <div class="dlg">
+    <h2 id="reviewTitle">Review your booking</h2>
+    <p class="muted" id="reviewSub"></p>
+    <div class="rows" id="reviewRows"></div>
+    <div class="notice bad hidden" id="reviewErr" role="alert"></div>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-size:14px">
+      <input type="checkbox" id="reviewOk"> I confirm the total shown above.
+    </label>
+    <div class="row">
+      <button class="btn ghost" id="reviewCancel" type="button">Cancel</button>
+      <button class="btn" id="reviewConfirm" type="button" disabled>Confirm booking</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- Access key -->
+<dialog id="keyDlg" aria-labelledby="keyTitle">
+  <form method="dialog" class="dlg" id="keyForm">
+    <h2 id="keyTitle">Enter your access key</h2>
+    <p class="muted">Searching and booking need the access key for this app. It's kept only in this browser.</p>
+    <label class="lbl" for="keyInput">Access key</label>
+    <input id="keyInput" class="input" type="password" autocomplete="current-password" required style="margin-top:6px">
+    <div class="row"><button class="btn" value="ok">Continue</button></div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast hidden" role="status"></div>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const K = { key: "ta.accessKey", trips: "ta.trips", bookings: "ta.bookings", theme: "ta.theme", traveler: "ta.traveler" };
+  const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+  const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+  const randHex = (n) => { const b = new Uint8Array(n); crypto.getRandomValues(b); return [...b].map((x) => x.toString(16).padStart(2, "0")).join(""); };
+  const isoDate = (d) => d.toISOString().slice(0, 10);
+  const addDays = (days) => { const d = new Date(); d.setDate(d.getDate() + days); return isoDate(d); };
+  const toast = (msg) => { const t = $("toast"); t.textContent = msg; t.classList.remove("hidden"); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.add("hidden"), 3500); };
+
+  let catalog = null;
+  let state = { mode: "flights", flights: [], hotels: [], lastFlight: null, lastHotel: null, pending: null };
+  let trips = load(K.trips, []);       // assistant conversations
+  let bookings = load(K.bookings, []); // confirmed hotel bookings
+  let currentTrip = null;
+  let busy = false;
+
+  // ---------- API ----------
+  async function api(path, body) {
+    const key = await ensureKey();
+    if (!key) throw new Error("Access key needed.");
+    const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json", "x-access-key": key }, body: JSON.stringify(body) });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) { localStorage.removeItem(K.key); throw new Error("Access key was not accepted. Use Access key to enter it again."); }
+    if (!res.ok || data.error) throw new Error(data.error || "Something went wrong. Please try again.");
+    return data;
+  }
+  async function loadCatalog() {
+    const res = await fetch("/api/catalog");
+    catalog = await res.json();
+  }
+
+  // ---------- access key ----------
+  const keyDlg = $("keyDlg");
+  function ensureKey(force) {
+    const stored = localStorage.getItem(K.key);
+    if (stored && !force) return Promise.resolve(stored);
+    return new Promise((resolve) => {
+      $("keyInput").value = "";
+      keyDlg.addEventListener("close", function onClose() {
+        keyDlg.removeEventListener("close", onClose);
+        const v = $("keyInput").value.trim();
+        if (keyDlg.returnValue === "ok" && v) { localStorage.setItem(K.key, v); resolve(v); }
+        else resolve(localStorage.getItem(K.key) || "");
+      });
+      keyDlg.showModal(); $("keyInput").focus();
+    });
+  }
+
+  // ---------- navigation ----------
+  const views = ["view-search", "view-results", "view-trips", "view-assistant"];
+  function show(view) {
+    views.forEach((v) => $(v).classList.toggle("hidden", v !== view));
+    const tabFor = { "view-search": state.mode === "hotels" ? "hotels" : "flights", "view-results": state.mode === "hotels" ? "hotels" : "flights", "view-trips": "trips", "view-assistant": "assistant" };
+    document.querySelectorAll("nav.tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.go === tabFor[view])));
+    $("heroTitle").textContent = view === "view-assistant" ? "Ask TravelAgent" : view === "view-trips" ? "Your trips" : "Book flights and hotels in one place";
+    $("heroSub").textContent = view === "view-assistant" ? "Plain-language help for flights, hotels, weather and bookings." : view === "view-trips" ? "Everything you have booked, in one list." : "Compare fares, see the full total before you pay, and keep every trip in one list.";
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  function setMode(mode) {
+    state.mode = mode;
+    $("segFlights").setAttribute("aria-pressed", String(mode === "flights"));
+    $("segHotels").setAttribute("aria-pressed", String(mode === "hotels"));
+    $("flightForm").classList.toggle("hidden", mode !== "flights");
+    $("hotelForm").classList.toggle("hidden", mode !== "hotels");
+  }
+
+  // ---------- form helpers ----------
+  function fillSelect(sel, items, pick) { sel.innerHTML = items.map((i) => `<option value="${esc(i.value)}">${esc(i.label)}</option>`).join(""); if (pick) sel.value = pick; }
+  function stepper(id, d) { const el = $(id); const min = 1, max = id === "fPax" ? 9 : 8; el.textContent = String(Math.min(max, Math.max(min, Number(el.textContent) + d))); }
+  document.querySelectorAll("[data-step]").forEach((b) => b.addEventListener("click", () => stepper(b.dataset.step, Number(b.dataset.d))));
+
+  function initForms() {
+    const airports = catalog.airports.map((a) => ({ value: a.code, label: `${a.city} (${a.code})` }));
+    fillSelect($("fOrigin"), airports, "DEL");
+    fillSelect($("fDest"), airports, "GOI");
+    fillSelect($("hCity"), catalog.cities.map((c) => ({ value: c, label: c })), "Goa");
+    $("fDate").min = isoDate(new Date()); $("fDate").value = addDays(30);
+    $("hIn").min = isoDate(new Date()); $("hIn").value = addDays(30);
+    $("hOut").min = $("hIn").value; $("hOut").value = addDays(33);
+    $("hIn").addEventListener("change", () => { $("hOut").min = $("hIn").value; if ($("hOut").value <= $("hIn").value) $("hOut").value = addDays(1 + Math.round((new Date($("hIn").value) - new Date()) / 864e5)); });
+    $("popular").innerHTML = [
+      ["Delhi → Goa", "flight", "DEL", "GOI"], ["Mumbai → Bengaluru", "flight", "BOM", "BLR"], ["Hotels in Goa", "hotel", "Goa"], ["Hotels in Mumbai", "hotel", "Mumbai"],
+    ].map((c) => `<button class="chip" type="button" data-pop='${esc(JSON.stringify(c))}'>${esc(c[0])}</button>`).join("");
+    $("popular").querySelectorAll("[data-pop]").forEach((b) => b.addEventListener("click", () => {
+      const c = JSON.parse(b.dataset.pop);
+      if (c[1] === "flight") { setMode("flights"); $("fOrigin").value = c[2]; $("fDest").value = c[3]; }
+      else { setMode("hotels"); $("hCity").value = c[2]; }
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }));
+  }
+
+  // ---------- search ----------
+  $("segFlights").addEventListener("click", () => setMode("flights"));
+  $("segHotels").addEventListener("click", () => setMode("hotels"));
+
+  $("flightForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const origin = $("fOrigin").value, destination = $("fDest").value;
+    if (origin === destination) return toast("Pick two different airports.");
+    const pax = Number($("fPax").textContent);
+    state.lastFlight = { origin, destination, depart_date: $("fDate").value, passengers: pax };
+    showResultsLoading("Flights", `${origin} → ${destination} · ${pax} traveller${pax > 1 ? "s" : ""}`);
+    try {
+      const data = await api("/api/search/flights", state.lastFlight);
+      state.flights = data.offers || [];
+      renderFlights();
+    } catch (err) { renderError(err.message); }
+  });
+
+  $("hotelForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const guests = Number($("hGuests").textContent);
+    state.lastHotel = { city: $("hCity").value, check_in: $("hIn").value, check_out: $("hOut").value, guests };
+    showResultsLoading("Hotels", `${state.lastHotel.city} · ${state.lastHotel.check_in} to ${state.lastHotel.check_out} · ${guests} guests`);
+    try {
+      const data = await api("/api/search/hotels", state.lastHotel);
+      state.hotels = data.hotels || [];
+      renderHotels(data.nights);
+    } catch (err) { renderError(err.message); }
+  });
+
+  // ---------- results ----------
+  function showResultsLoading(title, sub) {
+    setMode(state.mode);
+    show("view-results");
+    $("resTitle").textContent = title; $("resCount").textContent = sub;
+    $("resList").innerHTML = '<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
+    $("filterFlights").classList.toggle("hidden", state.mode !== "flights");
+    $("filterHotels").classList.toggle("hidden", state.mode !== "hotels");
+  }
+  function renderError(msg) {
+    $("resList").innerHTML = `<div class="card empty-state"><p>${esc(msg)}</p><button class="btn small ghost" type="button" id="retryBtn">Try again</button></div>`;
+    $("retryBtn").addEventListener("click", () => (state.mode === "hotels" ? $("hotelForm") : $("flightForm")).requestSubmit());
+  }
+
+  function renderFlights() {
+    const airlines = [...new Set(state.flights.map((o) => o.airline))];
+    $("airlineBox").innerHTML = airlines.map((a) => `<label class="check"><input type="checkbox" value="${esc(a)}" checked> ${esc(a)}</label>`).join("");
+    $("airlineBox").querySelectorAll("input").forEach((i) => i.addEventListener("change", paintFlights));
+    paintFlights();
+  }
+  function paintFlights() {
+    const on = new Set([...$("airlineBox").querySelectorAll("input:checked")].map((i) => i.value));
+    let list = state.flights.filter((o) => on.has(o.airline));
+    list = sortList(list, (o) => o.fare_inr_total, (o) => o.airline);
+    const L = state.lastFlight;
+    $("resCount").textContent = `${list.length} fares · ${L.origin} → ${L.destination} · ${L.passengers} traveller${L.passengers > 1 ? "s" : ""}`;
+    if (!list.length) { $("resList").innerHTML = '<div class="card empty-state">No fares match these airlines. Tick another airline.</div>'; return; }
+    $("resList").innerHTML = list.map((o) => `
+      <article class="card offer">
+        <div>
+          <h4>${esc(o.airline)}</h4>
+          <div class="meta">${esc(L.origin)} → ${esc(L.destination)} · ${esc(L.depart_date)}</div>
+          <div style="margin-top:8px"><span class="tag">Search only</span><span class="tag warn">Flight booking not in this app yet</span></div>
+        </div>
+        <div class="price">
+          <div class="amt">${inr.format(o.fare_inr_total)}</div>
+          <div class="sub">${inr.format(o.fare_inr_per_person)} per person</div>
+          <button class="btn ghost small" type="button" style="margin-top:8px" data-stay="${esc(L.destination)}">Hotels in ${esc(L.destination)}</button>
+        </div>
+      </article>`).join("");
+    $("resList").querySelectorAll("[data-stay]").forEach((b) => b.addEventListener("click", () => {
+      const city = catalog.airports.find((a) => a.code === b.dataset.stay)?.city;
+      setMode("hotels"); if (city) $("hCity").value = city;
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      $("view-search").scrollIntoView({ behavior: "smooth" });
+      toast(`Pick your hotel dates for ${city || "your destination"}.`);
+    }));
+  }
+
+  function renderHotels(nights) {
+    const cap = Number($("priceCap").value);
+    $("capOut").textContent = `Up to ${inr.format(cap)} per night`;
+    paintHotels(nights);
+    $("priceCap").oninput = () => { $("capOut").textContent = `Up to ${inr.format(Number($("priceCap").value))} per night`; paintHotels(nights); };
+    $("sort").onchange = () => paintHotels(nights);
+  }
+  function paintHotels(nights) {
+    const cap = Number($("priceCap").value);
+    let list = state.hotels.filter((h) => h.rate_inr_per_night <= cap);
+    list = sortList(list, (h) => h.total_inr, (h) => h.name);
+    $("resCount").textContent = `${list.length} hotels · ${nights ?? ""} night${nights === 1 ? "" : "s"}`;
+    if (!list.length) { $("resList").innerHTML = '<div class="card empty-state">No hotels under this price. Raise the price limit.</div>'; return; }
+    $("resList").innerHTML = list.map((h) => `
+      <article class="card offer">
+        <div>
+          <h4>${esc(h.name)}</h4>
+          <div class="meta">${esc(state.lastHotel.city)} · ${state.lastHotel.guests} guests · ${inr.format(h.rate_inr_per_night)} per night</div>
+        </div>
+        <div class="price">
+          <div class="amt">${inr.format(h.total_inr)}</div>
+          <div class="sub">total for ${nights} night${nights === 1 ? "" : "s"}</div>
+          <button class="btn small" type="button" style="margin-top:8px" data-book="${esc(h.hotel_id)}">Book</button>
+        </div>
+      </article>`).join("");
+    $("resList").querySelectorAll("[data-book]").forEach((b) => b.addEventListener("click", () => openReview(b.dataset.book)));
+  }
+
+  function sortList(list, priceOf, nameOf) {
+    const mode = $("sort").value;
+    return [...list].sort((a, b) => (mode === "name" ? String(nameOf(a)).localeCompare(String(nameOf(b))) : priceOf(a) - priceOf(b)));
+  }
+
+  $("backSearch").addEventListener("click", () => { show("view-search"); });
+
+  // ---------- booking (hotels) ----------
+  const reviewDlg = $("reviewDlg");
+  async function openReview(hotelId) {
+    const hotel = state.hotels.find((h) => h.hotel_id === hotelId);
+    const L = state.lastHotel;
+    state.pending = { hotel, L, quote: null, key: "bk-" + randHex(12) };
+    $("reviewTitle").textContent = `Review: ${hotel.name}`;
+    $("reviewSub").textContent = `${L.check_in} to ${L.check_out} · ${L.guests} guests`;
+    $("reviewRows").innerHTML = '<div><span>Fetching the exact price…</span><span></span></div>';
+    $("reviewErr").classList.add("hidden");
+    $("reviewOk").checked = false; $("reviewConfirm").disabled = true;
+    reviewDlg.showModal();
+    try {
+      const quote = await api("/api/quote", { hotel_id: hotelId, check_in: L.check_in, check_out: L.check_out, guests: L.guests });
+      state.pending.quote = quote;
+      $("reviewRows").innerHTML = `
+        <div><span>Rate per night</span><span>${inr.format(quote.rate_inr_per_night)}</span></div>
+        <div><span>Nights</span><span>${quote.nights}</span></div>
+        <div><span>Rooms (2 guests per room)</span><span>${quote.rooms}</span></div>
+        <div class="total"><span>Total you pay</span><span>${inr.format(quote.total_inr)}</span></div>`;
+      $("reviewSub").textContent = `${quote.name} · ${quote.check_in} to ${quote.check_out}`;
+    } catch (err) {
+      $("reviewRows").innerHTML = "";
+      showReviewError(err.message);
+    }
+  }
+  function showReviewError(msg) { const el = $("reviewErr"); el.textContent = msg; el.classList.remove("hidden"); }
+  $("reviewOk").addEventListener("change", () => { $("reviewConfirm").disabled = !$("reviewOk").checked || !state.pending?.quote; });
+  $("reviewCancel").addEventListener("click", () => reviewDlg.close());
+  $("reviewConfirm").addEventListener("click", async () => {
+    const p = state.pending; if (!p?.quote) return;
+    $("reviewConfirm").disabled = true; $("reviewConfirm").textContent = "Booking…";
+    try {
+      const booked = await api("/api/book", {
+        hotel_id: p.hotel.hotel_id, check_in: p.L.check_in, check_out: p.L.check_out, guests: p.L.guests,
+        amount_inr: p.quote.total_inr, idempotency_key: p.key,
+      });
+      bookings.unshift({ ...booked, city: p.L.city, saved_at: new Date().toISOString() });
+      save(K.bookings, bookings);
+      reviewDlg.close();
+      renderBookings(booked.booking_id);
+      show("view-trips");
+      toast(`Booked: ${booked.name}. Reference ${booked.booking_id}.`);
+    } catch (err) {
+      showReviewError(err.message);
+      $("reviewConfirm").disabled = false;
+    } finally { $("reviewConfirm").textContent = "Confirm booking"; }
+  });
+
+  // ---------- trips ----------
+  function renderBookings(selectId) {
+    const box = $("bookingList");
+    if (!bookings.length) { box.innerHTML = '<p class="muted" style="padding:6px">No bookings yet. Search hotels and book one.</p>'; $("bookingDetail").innerHTML = ""; return; }
+    box.innerHTML = bookings.map((b) => `<button class="item" type="button" data-bk="${esc(b.booking_id)}" aria-current="${b.booking_id === (selectId || bookings[0].booking_id)}"><strong>${esc(b.name)}</strong><small>${esc(b.check_in)} → ${esc(b.check_out)} · ${esc(b.booking_id)}</small></button>`).join("");
+    box.querySelectorAll("[data-bk]").forEach((x) => x.addEventListener("click", () => renderBookings(x.dataset.bk)));
+    const current = bookings.find((b) => b.booking_id === (selectId || bookings[0].booking_id)) || bookings[0];
+    $("bookingDetail").innerHTML = `
+      <div class="rows">
+        <div><span>Hotel</span><span>${esc(current.name)}</span></div>
+        <div><span>City</span><span>${esc(current.city || "")}</span></div>
+        <div><span>Check-in</span><span>${esc(current.check_in)}</span></div>
+        <div><span>Check-out</span><span>${esc(current.check_out)}</span></div>
+        <div><span>Guests</span><span>${esc(current.guests)}</span></div>
+        <div><span>Status</span><span>${esc(current.status)}${current.duplicate ? " (already recorded)" : ""}</span></div>
+        <div class="total"><span>Total paid</span><span>${inr.format(current.total_inr)}</span></div>
+      </div>
+      <p class="muted">Reference <strong>${esc(current.booking_id)}</strong></p>`;
+  }
+
+  // ---------- assistant ----------
+  const log = $("log"), prompt = $("prompt");
+  function bubble(role, html, cls = "") {
+    const wrap = document.createElement("div"); wrap.className = "msg " + role;
+    const av = document.createElement("div"); av.className = "av"; av.textContent = role === "user" ? "🧳" : "🤖";
+    const b = document.createElement("div"); b.className = "bubble " + cls; b.innerHTML = html;
+    wrap.append(av, b); log.appendChild(wrap); log.scrollTop = log.scrollHeight; return wrap;
+  }
+  function md(text) {
+    const out = []; let list = null, table = false;
+    const inline = (t) => t.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "<code>$1</code>");
+    const closeL = () => { if (list) { out.push(`</${list}>`); list = null; } };
+    const closeT = () => { if (table) { out.push("</tbody></table>"); table = false; } };
+    for (const raw of esc(text).split("\n")) {
+      const line = raw.trimEnd();
+      if (/^\s*\|.*\|\s*$/.test(line)) {
+        closeL();
+        const cells = line.trim().slice(1, -1).split("|").map((c) => c.trim());
+        if (cells.every((c) => /^:?-{2,}:?$/.test(c))) continue;
+        if (!table) { out.push("<table><thead><tr>" + cells.map((c) => `<th>${inline(c)}</th>`).join("") + "</tr></thead><tbody>"); table = true; }
+        else out.push("<tr>" + cells.map((c) => `<td>${inline(c)}</td>`).join("") + "</tr>");
+        continue;
+      }
+      closeT();
+      const ul = line.match(/^\s*[-*•]\s+(.*)$/), ol = line.match(/^\s*\d+[.)]\s+(.*)$/);
+      if (ul || ol) { const k = ul ? "ul" : "ol"; if (list !== k) { closeL(); out.push(`<${k}>`); list = k; } out.push(`<li>${inline((ul || ol)[1])}</li>`); continue; }
+      closeL(); if (line.trim()) out.push(`<p>${inline(line)}</p>`);
+    }
+    closeL(); closeT(); return out.join("");
+  }
+  function renderTripList() {
+    $("tripList").innerHTML = trips.length ? trips.map((t) => `<button class="item" type="button" data-trip="${esc(t.id)}" aria-current="${t.id === currentTrip}"><strong>${esc(t.title)}</strong><small>${esc(t.id)}</small></button>`).join("") : '<p class="muted" style="padding:6px">No conversations yet.</p>';
+    $("tripList").querySelectorAll("[data-trip]").forEach((b) => b.addEventListener("click", () => openTrip(b.dataset.trip)));
+  }
+  function newId() { return "trip-" + randHex(16); }
+  function openTrip(id) {
+    currentTrip = id;
+    const t = trips.find((x) => x.id === id);
+    $("chatTitle").textContent = t ? t.title : "New conversation";
+    $("chatId").textContent = id || "";
+    log.innerHTML = "";
+    if (!t || !t.messages.length) bubble("agent", md("Hi! Ask me about flights, hotels, weather, or a booking. I remember this conversation and your preferences."));
+    else t.messages.forEach((m) => bubble(m.role === "user" ? "user" : "agent", m.role === "user" ? esc(m.text).replace(/\n/g, "<br>") : md(m.text), m.error ? "error" : ""));
+    renderTripList();
+  }
+  $("newTrip").addEventListener("click", () => { const id = newId(); trips.unshift({ id, title: "New conversation", messages: [] }); save(K.trips, trips); openTrip(id); });
+
+  async function ask(text) {
+    if (busy || !text.trim()) return;
+    if (!currentTrip) { const id = newId(); trips.unshift({ id, title: "New conversation", messages: [] }); currentTrip = id; }
+    const t = trips.find((x) => x.id === currentTrip);
+    if (!t.messages.length) { t.title = text.trim().slice(0, 42); $("chatTitle").textContent = t.title; }
+    t.messages.push({ role: "user", text }); save(K.trips, trips); renderTripList();
+    bubble("user", esc(text).replace(/\n/g, "<br>"));
+    busy = true; $("send").disabled = true;
+    const typing = bubble("agent", '<span class="dots" role="img" aria-label="Assistant is typing"><span></span><span></span><span></span></span>');
+    const done = (html, plain, err, tools) => { typing.remove(); bubble("agent", html, err ? "error" : ""); t.messages.push({ role: "agent", text: plain, error: err, tools }); save(K.trips, trips); };
+    try {
+      const traveler = localStorage.getItem(K.traveler) || "traveler-001";
+      const data = await api("/api/chat", { prompt: text, traveler_id: traveler, trip_id: currentTrip });
+      const tools = (data.tools_used || []).map((x) => x.split("___").pop());
+      const badges = tools.length ? `<div style="margin-top:6px">${tools.map((x) => `<span class="tag">${esc(x)}</span>`).join("")}</div>` : "";
+      done(md(data.answer || "(no answer)") + badges, data.answer || "", false, tools);
+    } catch (err) {
+      done(esc(err.message), err.message, true);
+    } finally { busy = false; $("send").disabled = false; prompt.focus(); }
+  }
+  $("composer").addEventListener("submit", (e) => { e.preventDefault(); const v = prompt.value; prompt.value = ""; grow(); ask(v); });
+  prompt.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("composer").requestSubmit(); } });
+  function grow() { prompt.style.height = "auto"; prompt.style.height = Math.min(prompt.scrollHeight, 160) + "px"; prompt.style.overflowY = prompt.scrollHeight > 160 ? "auto" : "hidden"; }
+  prompt.addEventListener("input", grow);
+
+  // ---------- top navigation ----------
+  document.querySelectorAll("[data-go]").forEach((el) => el.addEventListener("click", (e) => {
+    e.preventDefault();
+    const go = el.dataset.go;
+    if (go === "flights" || go === "hotels") { setMode(go); show("view-search"); }
+    else if (go === "trips") { renderBookings(); show("view-trips"); }
+    else if (go === "assistant") { if (!trips.length) $("newTrip").click(); else openTrip(currentTrip || trips[0].id); show("view-assistant"); }
+  }));
+  $("keyBtn").addEventListener("click", () => ensureKey(true));
+
+  // theme
+  const root = document.documentElement;
+  if (localStorage.getItem(K.theme)) root.dataset.theme = localStorage.getItem(K.theme);
+  $("theme").addEventListener("click", () => {
+    const dark = root.dataset.theme === "dark" || (!root.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches);
+    root.dataset.theme = dark ? "light" : "dark"; localStorage.setItem(K.theme, root.dataset.theme);
+  });
+
+  // ---------- boot ----------
+  loadCatalog().then(() => {
+    initForms();
+    setMode("flights");
+    show("view-search");
+    renderBookings();
+    grow();
+  }).catch(() => toast("Could not load the catalogue. Check your connection and reload."));
+})();
+</script>
+</body>
+</html>

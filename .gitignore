@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+app/agent/.venv/
+
+# Local secrets and environment
+.env
+.env.*
+agentcore/.env.local
+
+# AgentCore CLI local state and build caches
+agentcore/.cache/
+agentcore/.cli/
+agentcore/cdk/node_modules/
+agentcore/cdk/cdk.out/
+agentcore/cdk/dist/
+
+# Build artifacts
+lambda/travel_tools/function.zip
+*.zip
+
+# Local tooling output
+.archify/
+.claude-flow/
+.DS_Store
