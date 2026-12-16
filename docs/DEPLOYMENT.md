@@ -19,9 +19,6 @@ Deployed in `us-east-1`. The agent is live, and so is the browser app.
 | CDK bootstrap | Bucket `travel-aiagent`, qualifier `travelai` | Live |
 
 **Browser app:** the Function URL is printed by `aws lambda get-function-url-config --function-name travel-agent-ui`.
-The app asks for an access key the first time. The key is stored in the Lambda's `ACCESS_KEY`
-environment variable. Read it with `aws lambda get-function-configuration --function-name travel-agent-ui`.
-Do not put the key in the repo.
 
 **What works today:**
 - Flight search (three airlines, INR fares), hotel search, hotel quotes, and hotel booking with idempotency
@@ -994,11 +991,11 @@ python3 eval/eval_golden.py --runtime-arn $RUNTIME_ARN --region $AWS_REGION
 |-------|------|--------------|
 | `GET /` | none | The app page |
 | `GET /api/catalog` | none | Airports, cities, hotels, airlines, booking cap |
-| `POST /api/search/flights` | access key | Flight fares (structured, no LLM) |
-| `POST /api/search/hotels` | access key | Hotel rates for a stay |
-| `POST /api/quote` | access key | Exact hotel total |
-| `POST /api/book` | access key | Idempotent hotel booking, with the cap enforced in the Lambda |
-| `POST /api/chat` | access key | Chat with the AgentCore Runtime agent |
+| `POST /api/search/flights` | none | Flight fares (structured, no LLM) |
+| `POST /api/search/hotels` | none | Hotel rates for a stay |
+| `POST /api/quote` | none | Exact hotel total |
+| `POST /api/book` | none (no authentication yet) | Idempotent hotel booking, with the cap enforced in the Lambda |
+| `POST /api/chat` | none (no authentication yet) | Chat with the AgentCore Runtime agent |
 
 The page has four screens: **Flights** and **Hotels** search with results, filters and sorting; a **booking review**
 with the exact total and a confirm box; **My trips** for confirmed bookings; and **Assistant** for chat.
@@ -1012,7 +1009,7 @@ cp web/app.py web/index.html /tmp/ui/ && cp lambda/travel_tools/lambda_function.
 aws lambda update-function-code --function-name travel-agent-ui --zip-file fileb:///tmp/ui.zip
 ```
 
-**Security:** the browser never gets AWS credentials. The shared access key is a single secret for a small private group.
+**Security:** the browser never gets AWS credentials. The app has no authentication yet, so the Function URL is open to anyone who has it. Add Cognito sign-in before sharing it.
 For public users, put Cognito sign-in in front of the Function URL first.
 
 ## 🧪 Testing

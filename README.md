@@ -30,7 +30,7 @@ Search flights and hotels, get exact quotes, book with a cap-enforced total, and
 ## 🏗️ Architecture
 
 ```text
- Browser ──HTTPS + access key──▶ UI Lambda (Function URL)
+ Browser ──HTTPS──▶ UI Lambda (Function URL)
                                   │
                 ┌─────────────────┴──────────────────┐
                 │ chat                               │ search / quote / book
@@ -108,7 +108,7 @@ python3 eval/eval_golden.py --runtime-arn <RUNTIME_ARN> --region us-east-1
 - **Cedar enforcement is off.** The Gateway policy engine runs in `LOG_ONLY`. The 25,000 INR booking cap is still enforced in the travel-tools Lambda.
 - **Mock supplier data.** Flights, hotels and weather come from deterministic mock data for India. Replace it with real supplier APIs before production.
 - **Flights are search-only** in the browser app. Only hotels can be booked.
-- **Shared access key.** The browser app uses one shared key. Add Cognito sign-in before opening it to many users.
+- **No authentication on the browser app.** Anyone with the Function URL can chat, search and book. Add Cognito sign-in, or another auth layer, before sharing the URL.
 
 ## 📚 Documentation
 

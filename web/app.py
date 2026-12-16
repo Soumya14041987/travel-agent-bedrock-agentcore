@@ -10,14 +10,11 @@ One Lambda behind a Lambda Function URL:
 - POST /api/chat              chat with the AgentCore Runtime agent
 
 Routes that read the catalogue (search, quote) and /api/catalog are public.
-Booking and chat need the x-access-key header.
 Environment variables:
 - RUNTIME_ARN: AgentCore Runtime for chat
-- ACCESS_KEY:  shared key the browser sends
 - IDEMPOTENCY_TABLE, BOOKING_HARD_CAP_INR, SEARCH_CACHE_TTL_SECONDS: used by the travel tools
 """
 
-import hmac
 import json
 import os
 from pathlib import Path
@@ -61,12 +58,6 @@ def _json(status: int, data: dict) -> dict:
     return _response(status, json.dumps(data, default=str))
 
 
-def _authorized(headers: dict) -> bool:
-    expected = os.environ.get("ACCESS_KEY", "")
-    given = headers.get("x-access-key", "")
-    return bool(expected) and hmac.compare_digest(given.encode(), expected.encode())
-
-
 def _catalog() -> dict:
     return {
         "airports": [{"code": c, "city": city} for c, city in tools.AIRPORTS.items()],
@@ -84,10 +75,6 @@ TOOL_ROUTES = {
     "/api/quote": "get_hotel_quote",
     "/api/book": "book_hotel",
 }
-
-
-# Read-only routes need no key: they only read mock catalogue data. Booking and chat keep the key.
-PUBLIC_ROUTES = {"/api/search/flights", "/api/search/hotels", "/api/quote"}
 
 
 def _tool(name: str, body: dict) -> dict:
@@ -132,7 +119,6 @@ def lambda_handler(event, context):
     http = (event.get("requestContext") or {}).get("http", {})
     method = http.get("method", "GET")
     path = event.get("rawPath", "/")
-    headers = {k.lower(): v for k, v in (event.get("headers") or {}).items()}
 
     if method == "GET" and path in ("/", "/index.html"):
         return _response(200, INDEX_HTML, "text/html; charset=utf-8")
@@ -140,8 +126,6 @@ def lambda_handler(event, context):
         return _json(200, _catalog())
 
     if method == "POST" and (path == "/api/chat" or path in TOOL_ROUTES):
-        if path not in PUBLIC_ROUTES and not _authorized(headers):
-            return _json(401, {"error": "Access key missing or wrong."})
         try:
             body = json.loads(event.get("body") or "{}")
         except json.JSONDecodeError:
