@@ -301,7 +301,7 @@
     <h2 id="keyTitle">Enter your access key</h2>
     <p class="muted">Searching and booking need the access key for this app. It's kept only in this browser.</p>
     <label class="lbl" for="keyInput">Access key</label>
-    <input id="keyInput" class="input" type="password" autocomplete="current-password" required style="margin-top:6px">
+    <input id="keyInput" class="input" type="password" autocomplete="current-password" style="margin-top:6px">
     <div class="row"><button class="btn" value="ok">Continue</button></div>
   </form>
 </dialog>
@@ -330,10 +330,13 @@
   let busy = false;
 
   // ---------- API ----------
-  async function api(path, body) {
-    const key = await ensureKey();
-    if (!key) throw new Error("Access key needed.");
-    const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json", "x-access-key": key }, body: JSON.stringify(body) });
+  // needKey: only booking and chat ask for the access key. Search and quotes run without it.
+  async function api(path, body, needKey = false) {
+    const key = needKey ? await ensureKey() : (localStorage.getItem(K.key) || "");
+    if (needKey && !key) throw new Error("Enter the access key to confirm a booking or send a message.");
+    const headers = { "content-type": "application/json" };
+    if (key) headers["x-access-key"] = key;
+    const res = await fetch(path, { method: "POST", headers, body: JSON.stringify(body) });
     const data = await res.json().catch(() => ({}));
     if (res.status === 401) { localStorage.removeItem(K.key); throw new Error("Access key was not accepted. Use Access key to enter it again."); }
     if (!res.ok || data.error) throw new Error(data.error || "Something went wrong. Please try again.");
@@ -554,7 +557,7 @@
       const booked = await api("/api/book", {
         hotel_id: p.hotel.hotel_id, check_in: p.L.check_in, check_out: p.L.check_out, guests: p.L.guests,
         amount_inr: p.quote.total_inr, idempotency_key: p.key,
-      });
+      }, true);
       bookings.unshift({ ...booked, city: p.L.city, saved_at: new Date().toISOString() });
       save(K.bookings, bookings);
       reviewDlg.close();
@@ -646,7 +649,7 @@
     const done = (html, plain, err, tools) => { typing.remove(); bubble("agent", html, err ? "error" : ""); t.messages.push({ role: "agent", text: plain, error: err, tools }); save(K.trips, trips); };
     try {
       const traveler = localStorage.getItem(K.traveler) || "traveler-001";
-      const data = await api("/api/chat", { prompt: text, traveler_id: traveler, trip_id: currentTrip });
+      const data = await api("/api/chat", { prompt: text, traveler_id: traveler, trip_id: currentTrip }, true);
       const tools = (data.tools_used || []).map((x) => x.split("___").pop());
       const badges = tools.length ? `<div style="margin-top:6px">${tools.map((x) => `<span class="tag">${esc(x)}</span>`).join("")}</div>` : "";
       done(md(data.answer || "(no answer)") + badges, data.answer || "", false, tools);
