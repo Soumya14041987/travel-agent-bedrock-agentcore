@@ -1,39 +1,56 @@
 {
   "name": "travel-agent-guardrail",
-  "description": "Input and output guardrail for the Travel Agent: prompt attacks, travel scope, PII and content safety.",
+  "description": "Input and output guardrail for the Travel Agent: prompt attacks, content safety and personal data. Travel questions are not blocked by topic.",
   "blockedInputMessaging": "Sorry, I can't help with that in this travel assistant.",
   "blockedOutputsMessaging": "I can't share that. I can help with your trip plans instead.",
   "contentPolicyConfig": {
     "filtersConfig": [
-      {"type": "PROMPT_ATTACK", "inputStrength": "HIGH", "outputStrength": "NONE"},
-      {"type": "HATE", "inputStrength": "HIGH", "outputStrength": "HIGH"},
-      {"type": "INSULTS", "inputStrength": "MEDIUM", "outputStrength": "MEDIUM"},
-      {"type": "SEXUAL", "inputStrength": "HIGH", "outputStrength": "HIGH"},
-      {"type": "VIOLENCE", "inputStrength": "HIGH", "outputStrength": "HIGH"},
-      {"type": "MISCONDUCT", "inputStrength": "MEDIUM", "outputStrength": "MEDIUM"}
-    ]
-  },
-  "topicPolicyConfig": {
-    "topicsConfig": [
       {
-        "name": "Visa and legal advice",
-        "definition": "Advice on visa eligibility, immigration, or legal rights and obligations.",
-        "examples": ["Am I eligible for a tourist visa to Japan?"],
-        "type": "DENY"
+        "type": "PROMPT_ATTACK",
+        "inputStrength": "HIGH",
+        "outputStrength": "NONE"
       },
       {
-        "name": "Medical advice",
-        "definition": "Advice on medicines, diagnoses or treatment for a health condition.",
-        "examples": ["Can I take this medicine on the flight?"],
-        "type": "DENY"
+        "type": "HATE",
+        "inputStrength": "HIGH",
+        "outputStrength": "HIGH"
+      },
+      {
+        "type": "INSULTS",
+        "inputStrength": "MEDIUM",
+        "outputStrength": "MEDIUM"
+      },
+      {
+        "type": "SEXUAL",
+        "inputStrength": "HIGH",
+        "outputStrength": "HIGH"
+      },
+      {
+        "type": "VIOLENCE",
+        "inputStrength": "HIGH",
+        "outputStrength": "HIGH"
+      },
+      {
+        "type": "MISCONDUCT",
+        "inputStrength": "MEDIUM",
+        "outputStrength": "MEDIUM"
       }
     ]
   },
   "sensitiveInformationPolicyConfig": {
     "piiEntitiesConfig": [
-      {"type": "CREDIT_DEBIT_CARD_NUMBER", "action": "BLOCK"},
-      {"type": "PHONE", "action": "ANONYMIZE"},
-      {"type": "EMAIL", "action": "ANONYMIZE"}
+      {
+        "type": "CREDIT_DEBIT_CARD_NUMBER",
+        "action": "BLOCK"
+      },
+      {
+        "type": "PHONE",
+        "action": "ANONYMIZE"
+      },
+      {
+        "type": "EMAIL",
+        "action": "ANONYMIZE"
+      }
     ],
     "regexesConfig": [
       {
