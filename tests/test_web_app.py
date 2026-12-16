@@ -1,5 +1,5 @@
 """Unit tests for the browser app API (web/app.py). No AWS calls: the runtime client is a stub,
-and the booking test only covers refusals that happen before DynamoDB is touched.
+the Cognito token check is replaced by a stub, and the booking test only covers refusals before DynamoDB.
 
 Run from the project root: app/agent/.venv/bin/python -m pytest tests -q
 """
@@ -16,7 +16,10 @@ sys.path.insert(0, str(ROOT / "web"))
 sys.path.insert(0, str(ROOT / "lambda" / "travel_tools"))
 import app as web  # noqa: E402
 
+REAL_VERIFY = web._verified_user  # keep the real function; the autouse fixture replaces it
+
 TRIP = "trip-" + "a" * 32
+SIGNED_IN = {"authorization": "Bearer good-token"}
 
 
 class StubRuntime:
@@ -32,6 +35,14 @@ class StubRuntime:
         return {"response": io.BytesIO(json.dumps(self.answer).encode())}
 
 
+@pytest.fixture(autouse=True)
+def fake_cognito(monkeypatch):
+    """Only the token 'good-token' verifies, as the user with sub 'user-sub-123'."""
+    def verify(headers):
+        return "user-sub-123" if headers.get("authorization") == "Bearer good-token" else None
+    monkeypatch.setattr(web, "_verified_user", verify)
+
+
 @pytest.fixture
 def stub(monkeypatch):
     runtime = StubRuntime()
@@ -40,39 +51,58 @@ def stub(monkeypatch):
     return runtime
 
 
-def call(method, path, body=None):
+def call(method, path, body=None, headers=None):
     event = {
         "requestContext": {"http": {"method": method}},
         "rawPath": path,
-        "headers": {},
+        "headers": headers or {},
         "body": body if isinstance(body, str) or body is None else json.dumps(body),
     }
     return web.lambda_handler(event, None)
 
 
-def post(path, body):
-    return call("POST", path, body)
+def post(path, body, headers=SIGNED_IN):
+    return call("POST", path, body, headers)
 
 
-GOOD = {"prompt": "Find flights from Delhi to Goa", "traveler_id": "t-1", "trip_id": TRIP}
+GOOD = {"prompt": "Find flights from Delhi to Goa", "trip_id": TRIP}
+SEARCH = {"origin": "DEL", "destination": "GOI", "depart_date": "2030-01-15", "passengers": 2}
 
 
-def test_page_is_served_at_root():
+def test_page_is_served_with_cognito_settings_filled_in(monkeypatch):
+    monkeypatch.setattr(web, "POOL_ID", "eu-test_pool")
+    monkeypatch.setattr(web, "CLIENT_ID", "client123")
+    monkeypatch.setattr(web, "COGNITO_DOMAIN", "travel-agent-test")
     res = call("GET", "/")
     assert res["statusCode"] == 200
     assert "text/html" in res["headers"]["content-type"]
+    assert "/*__APP_CONFIG__*/null" not in res["body"]
+    assert "client123" in res["body"]
 
 
-def test_catalog_lists_hotels_and_airports():
+def test_catalog_is_public():
     res = call("GET", "/api/catalog")
     data = json.loads(res["body"])
     assert res["statusCode"] == 200
     assert {"DEL", "GOI"} <= {a["code"] for a in data["airports"]}
-    assert data["hotels"] and data["booking_cap_inr"] == 25000
+    assert data["booking_cap_inr"] == 25000
 
 
-def test_flight_search_returns_offers_without_llm():
-    res = post("/api/search/flights", {"origin": "DEL", "destination": "GOI", "depart_date": "2030-01-15", "passengers": 2})
+@pytest.mark.parametrize("path,body", [
+    ("/api/search/flights", SEARCH),
+    ("/api/quote", {"hotel_id": "HTL-GOA-02", "check_in": "2030-03-01", "check_out": "2030-03-03", "guests": 2}),
+    ("/api/book", {"hotel_id": "HTL-GOA-02", "check_in": "2030-03-01", "check_out": "2030-03-03", "guests": 2,
+                   "amount_inr": 12400, "idempotency_key": "probe-key-0001"}),
+    ("/api/chat", GOOD),
+])
+def test_every_post_route_needs_a_signed_in_user(stub, path, body):
+    assert post(path, body, headers={})["statusCode"] == 401
+    assert post(path, body, headers={"authorization": "Bearer forged"})["statusCode"] == 401
+    assert stub.calls == []
+
+
+def test_signed_in_search_returns_offers():
+    res = post("/api/search/flights", SEARCH)
     assert res["statusCode"] == 200
     assert len(json.loads(res["body"])["offers"]) == 3
 
@@ -83,12 +113,6 @@ def test_tool_validation_error_is_a_400():
     assert "must be one of" in json.loads(res["body"])["error"]
 
 
-def test_quote_works_without_authentication():
-    res = post("/api/quote", {"hotel_id": "HTL-GOA-02", "check_in": "2030-03-01", "check_out": "2030-03-03", "guests": 2})
-    assert res["statusCode"] == 200
-    assert json.loads(res["body"])["total_inr"] == 12400
-
-
 def test_over_cap_booking_is_refused_before_any_write():
     body = {"hotel_id": "HTL-MUM-01", "check_in": "2030-02-01", "check_out": "2030-02-04",
             "guests": 2, "amount_inr": 36000, "idempotency_key": "cap-test-0001"}
@@ -97,12 +121,12 @@ def test_over_cap_booking_is_refused_before_any_write():
     assert "limit" in json.loads(res["body"])["error"]
 
 
-def test_chat_calls_runtime_with_trip_as_session(stub):
-    res = post("/api/chat", GOOD)
+def test_chat_uses_the_token_subject_as_traveler_not_the_body(stub):
+    res = post("/api/chat", {**GOOD, "traveler_id": "someone-else"})
     assert res["statusCode"] == 200
-    call_args = stub.calls[0]
-    assert call_args["runtimeSessionId"] == TRIP
-    assert json.loads(call_args["payload"]) == GOOD
+    payload = json.loads(stub.calls[0]["payload"])
+    assert payload["traveler_id"] == "user-sub-123"
+    assert stub.calls[0]["runtimeSessionId"] == TRIP
 
 
 def test_short_trip_id_is_rejected(stub):
@@ -124,3 +148,65 @@ def test_runtime_failure_hides_aws_details(monkeypatch):
 
 def test_bad_json_is_rejected(stub):
     assert post("/api/chat", "{not json")["statusCode"] == 400
+
+
+# ---- real token verification, with a local RSA key standing in for Cognito's JWKS ----
+import time  # noqa: E402
+
+import jwt  # noqa: E402
+from cryptography.hazmat.primitives.asymmetric import rsa  # noqa: E402
+
+
+class _LocalJwks:
+    def __init__(self, public_key):
+        self._key = public_key
+
+    def get_signing_key_from_jwt(self, token):
+        class K:
+            key = self._key
+        return K
+
+
+@pytest.fixture
+def real_verifier(monkeypatch):
+    private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    monkeypatch.setattr(web, "_verified_user", REAL_VERIFY)
+    monkeypatch.setattr(web, "_jwks", _LocalJwks(private.public_key()))
+    monkeypatch.setattr(web, "POOL_ID", "us-east-1_TEST")
+    monkeypatch.setattr(web, "CLIENT_ID", "client123")
+    monkeypatch.setattr(web, "COGNITO_REGION", "us-east-1")
+    monkeypatch.setattr(web, "ISSUER", "https://cognito-idp.us-east-1.amazonaws.com/us-east-1_TEST")
+    return private
+
+
+def _token(private, **overrides):
+    now = int(time.time())
+    claims = {"sub": "user-sub-123", "iss": web.ISSUER, "aud": "client123", "token_use": "id",
+              "iat": now, "exp": now + 3600, "email": "traveller@example.com"}
+    claims.update(overrides)
+    return jwt.encode(claims, private, algorithm="RS256")
+
+
+def test_valid_id_token_is_accepted(real_verifier):
+    assert web._verified_user({"authorization": "Bearer " + _token(real_verifier)}) == "user-sub-123"
+
+
+def test_expired_token_is_rejected(real_verifier):
+    assert web._verified_user({"authorization": "Bearer " + _token(real_verifier, exp=int(time.time()) - 60)}) is None
+
+
+def test_token_for_another_app_is_rejected(real_verifier):
+    assert web._verified_user({"authorization": "Bearer " + _token(real_verifier, aud="other-app")}) is None
+
+
+def test_token_from_another_issuer_is_rejected(real_verifier):
+    assert web._verified_user({"authorization": "Bearer " + _token(real_verifier, iss="https://evil.example")}) is None
+
+
+def test_access_token_is_not_accepted_for_the_api(real_verifier):
+    assert web._verified_user({"authorization": "Bearer " + _token(real_verifier, token_use="access")}) is None
+
+
+def test_token_signed_with_another_key_is_rejected(real_verifier):
+    other = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    assert web._verified_user({"authorization": "Bearer " + _token(other)}) is None

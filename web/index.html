@@ -161,6 +161,8 @@
       <button role="tab" data-go="assistant" aria-selected="false">Assistant</button>
     </nav>
     <div class="bar-right">
+      <span id="who" class="muted" style="font-size:13px"></span>
+      <button class="pill" id="signOut" type="button" hidden>Sign out</button>
       <button class="pill" id="theme" type="button" aria-label="Toggle light or dark theme">Theme</button>
     </div>
   </div>
@@ -174,6 +176,15 @@
 </section>
 
 <main>
+  <!-- SIGN IN -->
+  <section id="view-signin" class="hidden" aria-label="Sign in">
+    <div class="card" style="max-width:520px;margin:40px auto;padding:28px;text-align:center">
+      <h2 style="margin:0 0 8px">Sign in to search and book</h2>
+      <p class="muted" style="margin:0 0 18px">Sign in or create an account with your email. Your trips and bookings are tied to your account.</p>
+      <button class="btn" id="signInBtn" type="button">Sign in or create account</button>
+    </div>
+  </section>
+
   <!-- SEARCH -->
   <section id="view-search" class="card search" aria-label="Search">
     <div class="seg" role="group" aria-label="What are you searching for?">
@@ -297,6 +308,7 @@
 
 <div id="toast" class="toast hidden" role="status"></div>
 
+<script>window.APP_CONFIG = /*__APP_CONFIG__*/null;</script>
 <script>
 (() => {
   "use strict";
@@ -320,7 +332,9 @@
 
   // ---------- API ----------
   async function api(path, body) {
-    const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const headers = { "content-type": "application/json", authorization: "Bearer " + auth.idToken };
+    const res = await fetch(path, { method: "POST", headers, body: JSON.stringify(body) });
+    if (res.status === 401) { signedOut(); throw new Error("Your session ended. Please sign in again."); }
     const data = await res.json().catch(() => ({}));
     if (!res.ok || data.error) throw new Error(data.error || "Something went wrong. Please try again.");
     return data;
@@ -331,9 +345,60 @@
   }
 
 
+  // ---------- sign-in (Cognito hosted UI, authorization code with PKCE) ----------
+  const AUTH_CFG = window.APP_CONFIG || {};
+  const COGNITO = AUTH_CFG.domain ? `https://${AUTH_CFG.domain}.auth.${AUTH_CFG.region}.amazoncognito.com` : "";
+  const auth = { idToken: sessionStorage.getItem("ta.idToken") || "", email: "" };
+  const redirectUri = () => location.origin + location.pathname;
+  const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const randomVerifier = () => { const b = new Uint8Array(48); crypto.getRandomValues(b); return b64url(b); };
+  const challengeOf = async (v) => b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v)));
+  function emailFrom(idToken) {
+    try { const p = idToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); return JSON.parse(atob(p)).email || ""; } catch (e) { return ""; }
+  }
+  async function login() {
+    if (!COGNITO) { toast("Sign-in is not configured for this deployment."); return; }
+    const verifier = randomVerifier();
+    sessionStorage.setItem("ta.pkce", verifier);
+    const q = new URLSearchParams({ client_id: AUTH_CFG.clientId, response_type: "code", scope: "openid email profile",
+      redirect_uri: redirectUri(), code_challenge: await challengeOf(verifier), code_challenge_method: "S256" });
+    location.assign(`${COGNITO}/login?${q}`);
+  }
+  async function finishLogin() {
+    const code = new URLSearchParams(location.search).get("code");
+    if (!code) { if (auth.idToken) auth.email = emailFrom(auth.idToken); return; }
+    const verifier = sessionStorage.getItem("ta.pkce");
+    history.replaceState({}, "", location.pathname);
+    if (!verifier || !COGNITO) return;
+    const res = await fetch(`${COGNITO}/oauth2/token`, { method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ grant_type: "authorization_code", client_id: AUTH_CFG.clientId, code,
+        redirect_uri: redirectUri(), code_verifier: verifier }) });
+    const data = await res.json().catch(() => ({}));
+    sessionStorage.removeItem("ta.pkce");
+    if (!res.ok || !data.id_token) { toast("Sign-in did not complete. Please try again."); return; }
+    auth.idToken = data.id_token; auth.email = emailFrom(data.id_token);
+    sessionStorage.setItem("ta.idToken", auth.idToken);
+  }
+  function logout() {
+    sessionStorage.removeItem("ta.idToken"); auth.idToken = "";
+    if (COGNITO) location.assign(`${COGNITO}/logout?${new URLSearchParams({ client_id: AUTH_CFG.clientId, logout_uri: redirectUri() })}`);
+    else location.reload();
+  }
+  function updateAuthUI() {
+    $("who").textContent = auth.idToken ? (auth.email || "Signed in") : "";
+    $("signOut").hidden = !auth.idToken;
+  }
+  function signedOut() {
+    auth.idToken = ""; sessionStorage.removeItem("ta.idToken"); updateAuthUI(); show("view-signin");
+  }
+  $("signInBtn").addEventListener("click", login);
+  $("signOut").addEventListener("click", logout);
+
   // ---------- navigation ----------
-  const views = ["view-search", "view-results", "view-trips", "view-assistant"];
+  const views = ["view-signin", "view-search", "view-results", "view-trips", "view-assistant"];
   function show(view) {
+    if (!auth.idToken && view !== "view-signin") view = "view-signin";
     views.forEach((v) => $(v).classList.toggle("hidden", v !== view));
     const tabFor = { "view-search": state.mode === "hotels" ? "hotels" : "flights", "view-results": state.mode === "hotels" ? "hotels" : "flights", "view-trips": "trips", "view-assistant": "assistant" };
     document.querySelectorAll("nav.tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.go === tabFor[view])));
@@ -650,13 +715,14 @@
   });
 
   // ---------- boot ----------
-  loadCatalog().then(() => {
+  finishLogin().then(() => loadCatalog()).then(() => {
     initForms();
     setMode("flights");
-    show("view-search");
     renderBookings();
     grow();
-  }).catch(() => toast("Could not load the catalogue. Check your connection and reload."));
+    updateAuthUI();
+    show(auth.idToken ? "view-search" : "view-signin");
+  }).catch(() => toast("Could not start the app. Check your connection and reload."));
 })();
 </script>
 </body>
