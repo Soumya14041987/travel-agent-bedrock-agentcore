@@ -18,6 +18,21 @@ Deployed in `us-east-1`. The agent is live, and so is the browser app.
 | Cedar policies | `TravelPolicy`: `book_hotel_cap` (permit) and `book_hotel_cap_limit` (forbid) | Gateway in `LOG_ONLY` mode, see Known Issues |
 | CDK bootstrap | Bucket `ASSET-BUCKET`, qualifier `travelai` | Live |
 
+**Cognito sign-in setup** (once per deployment):
+
+```bash
+POOL=$(aws cognito-idp create-user-pool --pool-name travel-agent-users --username-attributes email \
+  --auto-verified-attributes email --query 'UserPool.Id' --output text)
+aws cognito-idp create-user-pool-domain --user-pool-id $POOL --domain <unique-prefix>
+aws cognito-idp create-user-pool-client --user-pool-id $POOL --client-name travel-agent-web \
+  --no-generate-secret --allowed-o-auth-flows code --allowed-o-auth-flows-user-pool-client \
+  --allowed-o-auth-scopes openid email profile --supported-identity-providers COGNITO \
+  --callback-urls <function-url>/ --logout-urls <function-url>/ --prevent-user-existence-errors ENABLED
+```
+
+Set `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID`, `COGNITO_DOMAIN` (the prefix) and `COGNITO_REGION` on the
+`travel-agent-ui` Lambda. The Lambda bundle also needs the `PyJWT[crypto]` package built for Linux x86_64.
+
 **Browser app:** the Function URL is printed by `aws lambda get-function-url-config --function-name travel-agent-ui`.
 
 **What works today:**
@@ -991,11 +1006,11 @@ python3 eval/eval_golden.py --runtime-arn $RUNTIME_ARN --region $AWS_REGION
 |-------|------|--------------|
 | `GET /` | none | The app page |
 | `GET /api/catalog` | none | Airports, cities, hotels, airlines, booking cap |
-| `POST /api/search/flights` | none | Flight fares (structured, no LLM) |
-| `POST /api/search/hotels` | none | Hotel rates for a stay |
-| `POST /api/quote` | none | Exact hotel total |
-| `POST /api/book` | none (no authentication yet) | Idempotent hotel booking, with the cap enforced in the Lambda |
-| `POST /api/chat` | none (no authentication yet) | Chat with the AgentCore Runtime agent |
+| `POST /api/search/flights` | Cognito ID token | Flight fares (structured, no LLM) |
+| `POST /api/search/hotels` | Cognito ID token | Hotel rates for a stay |
+| `POST /api/quote` | Cognito ID token | Exact hotel total |
+| `POST /api/book` | Cognito ID token | Idempotent hotel booking, with the cap enforced in the Lambda |
+| `POST /api/chat` | Cognito ID token | Chat with the AgentCore Runtime agent |
 
 The page has four screens: **Flights** and **Hotels** search with results, filters and sorting; a **booking review**
 with the exact total and a confirm box; **My trips** for confirmed bookings; and **Assistant** for chat.
@@ -1009,7 +1024,7 @@ cp web/app.py web/index.html /tmp/ui/ && cp lambda/travel_tools/lambda_function.
 aws lambda update-function-code --function-name travel-agent-ui --zip-file fileb:///tmp/ui.zip
 ```
 
-**Security:** the browser never gets AWS credentials. The app has no authentication yet, so the Function URL is open to anyone who has it. Add Cognito sign-in before sharing it.
+**Security:** the browser never gets AWS credentials. Users sign in through the Cognito hosted page (email and password, with PKCE). Every API route except the catalogue needs a valid ID token.
 For public users, put Cognito sign-in in front of the Function URL first.
 
 ## 🧪 Testing
