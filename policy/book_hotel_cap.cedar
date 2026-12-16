@@ -4,7 +4,7 @@
 // 2. Forbid book_hotel when the requested amount is above the 25,000 INR cap. The Gateway checks
 //    this before the Lambda runs. Bookings above the cap need a traveler-confirmation flow outside the LLM.
 permit (
-  principal is AgentCore::IamEntity,
+  principal == AgentCore::IamEntity::"arn:aws:iam::123456789012:role/travel-agentcore-runtime-role",
   action in [
     AgentCore::Action::"travel-tools___search_flights",
     AgentCore::Action::"travel-tools___search_hotels",
