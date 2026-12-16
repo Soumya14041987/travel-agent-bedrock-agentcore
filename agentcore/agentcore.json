@@ -1,0 +1,116 @@
+{
+  "name": "TravelAgent",
+  "version": 2,
+  "managedBy": "CDK",
+  "runtimes": [
+    {
+      "name": "agent",
+      "build": "CodeZip",
+      "entrypoint": "main.py",
+      "codeLocation": "app/agent",
+      "runtimeVersion": "PYTHON_3_13",
+      "envVars": [
+        {
+          "name": "MEMORY_ID",
+          "value": "TravelAgent_default_TravelMemory-MEMORY_ID"
+        },
+        {
+          "name": "GATEWAY_URL",
+          "value": "https://travelagent-default-travelgateway-GATEWAY_ID.gateway.bedrock-agentcore.us-east-1.amazonaws.com/mcp"
+        },
+        {
+          "name": "GUARDRAIL_ID",
+          "value": "GUARDRAIL_ID"
+        },
+        {
+          "name": "GUARDRAIL_VERSION",
+          "value": "1"
+        },
+        {
+          "name": "MODEL_ID",
+          "value": "global.anthropic.claude-sonnet-4-6"
+        }
+      ],
+      "protocol": "HTTP",
+      "executionRoleArn": "arn:aws:iam::123456789012:role/travel-agentcore-runtime-role",
+      "additionalPolicies": [
+        "iam/runtime-permissions.json"
+      ]
+    }
+  ],
+  "memories": [
+    {
+      "name": "TravelMemory",
+      "eventExpiryDuration": 30,
+      "strategies": [
+        {
+          "type": "SEMANTIC",
+          "name": "facts",
+          "namespaceTemplates": [
+            "/users/{actorId}/facts"
+          ]
+        },
+        {
+          "type": "USER_PREFERENCE",
+          "name": "preferences",
+          "namespaceTemplates": [
+            "/users/{actorId}/preferences"
+          ]
+        }
+      ]
+    }
+  ],
+  "knowledgeBases": [],
+  "credentials": [],
+  "evaluators": [],
+  "onlineEvalConfigs": [],
+  "agentCoreGateways": [
+    {
+      "name": "TravelGateway",
+      "protocolType": "MCP",
+      "targets": [
+        {
+          "name": "travel-tools",
+          "targetType": "lambdaFunctionArn",
+          "lambdaFunctionArn": {
+            "lambdaArn": "arn:aws:lambda:us-east-1:123456789012:function:travel-tools",
+            "toolSchemaFile": "lambda/travel_tools/tool_schema.json"
+          }
+        }
+      ],
+      "authorizerType": "AWS_IAM",
+      "enableSemanticSearch": false,
+      "exceptionLevel": "NONE",
+      "policyEngineConfiguration": {
+        "policyEngineName": "TravelPolicy",
+        "mode": "LOG_ONLY"
+      },
+      "executionRoleArn": "arn:aws:iam::123456789012:role/travel-agentcore-gateway-role"
+    }
+  ],
+  "policyEngines": [
+    {
+      "name": "TravelPolicy",
+      "policies": [
+        {
+          "name": "book_hotel_cap",
+          "statement": "// Gateway policy for the Travel Agent.\n// 1. Permit the five travel tools on this gateway. Cedar is default-deny, so without this permit\n//    every tool call is refused.\n// 2. Forbid book_hotel when the requested amount is above the 25,000 INR cap. The Gateway checks\n//    this before the Lambda runs. Bookings above the cap need a traveler-confirmation flow outside the LLM.\npermit (\n  principal is AgentCore::IamEntity,\n  action in [\n    AgentCore::Action::\"travel-tools___search_flights\",\n    AgentCore::Action::\"travel-tools___search_hotels\",\n    AgentCore::Action::\"travel-tools___get_hotel_quote\",\n    AgentCore::Action::\"travel-tools___book_hotel\",\n    AgentCore::Action::\"travel-tools___get_weather\"\n  ],\n  resource == AgentCore::Gateway::\"arn:aws:bedrock-agentcore:us-east-1:123456789012:gateway/travelagent-default-travelgateway-GATEWAY_ID\"\n);\n",
+          "sourceFile": "policy/book_hotel_cap.cedar",
+          "validationMode": "FAIL_ON_ANY_FINDINGS",
+          "enforcementMode": "ACTIVE",
+          "authorizationPhase": "INITIATE"
+        },
+        {
+          "name": "book_hotel_cap_limit",
+          "statement": "// Booking cap: refuse book_hotel above 25,000 INR. Checked by the Gateway before the Lambda runs.\nforbid (\n  principal == AgentCore::IamEntity::\"arn:aws:iam::123456789012:role/travel-agentcore-runtime-role\",\n  action == AgentCore::Action::\"travel-tools___book_hotel\",\n  resource == AgentCore::Gateway::\"arn:aws:bedrock-agentcore:us-east-1:123456789012:gateway/travelagent-default-travelgateway-GATEWAY_ID\"\n)\nwhen { context.input.amount_inr > 25000 };\n",
+          "sourceFile": "policy/book_hotel_cap_limit.cedar",
+          "validationMode": "IGNORE_ALL_FINDINGS",
+          "enforcementMode": "ACTIVE",
+          "authorizationPhase": "INITIATE"
+        }
+      ]
+    }
+  ],
+  "configBundles": [],
+  "harnesses": []
+}

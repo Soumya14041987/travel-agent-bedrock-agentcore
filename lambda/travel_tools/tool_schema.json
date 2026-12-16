@@ -1,0 +1,73 @@
+[
+  {
+    "name": "search_flights",
+    "description": "Search one-way flights between two Indian airports on a date. Returns airlines with fares in INR for the given number of passengers. Use for any flight question.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "origin": {"type": "string", "description": "Origin IATA code: DEL, BOM, BLR, GOI, CCU or MAA"},
+        "destination": {"type": "string", "description": "Destination IATA code: DEL, BOM, BLR, GOI, CCU or MAA"},
+        "depart_date": {"type": "string", "description": "Departure date in YYYY-MM-DD"},
+        "passengers": {"type": "integer", "description": "Number of passengers, 1 to 9"}
+      },
+      "required": ["origin", "destination", "depart_date"]
+    }
+  },
+  {
+    "name": "search_hotels",
+    "description": "List hotels in a city for a stay, with nightly rate and total in INR. Optionally filter by a maximum nightly rate. Does not book anything.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "city": {"type": "string", "description": "One of: Bengaluru, Chennai, Delhi, Goa, Kolkata, Mumbai"},
+        "check_in": {"type": "string", "description": "Check-in date in YYYY-MM-DD"},
+        "check_out": {"type": "string", "description": "Check-out date in YYYY-MM-DD, after check_in"},
+        "guests": {"type": "integer", "description": "Number of guests, 1 to 8. Two guests share one room."},
+        "max_price_per_night_inr": {"type": "integer", "description": "Optional maximum nightly rate in INR"}
+      },
+      "required": ["city", "check_in", "check_out"]
+    }
+  },
+  {
+    "name": "get_hotel_quote",
+    "description": "Return the exact total in INR for one hotel, stay and guest count. Call this before book_hotel and show the total to the traveler.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "hotel_id": {"type": "string", "description": "Hotel ID from search_hotels, for example HTL-GOA-02"},
+        "check_in": {"type": "string", "description": "Check-in date in YYYY-MM-DD"},
+        "check_out": {"type": "string", "description": "Check-out date in YYYY-MM-DD, after check_in"},
+        "guests": {"type": "integer", "description": "Number of guests, 1 to 8"}
+      },
+      "required": ["hotel_id", "check_in", "check_out"]
+    }
+  },
+  {
+    "name": "book_hotel",
+    "description": "Book a hotel room. amount_inr must equal the latest quote total, and idempotency_key must be unique for each new booking. Call only after the traveler confirms the quoted total. Bookings above the policy limit are refused.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "hotel_id": {"type": "string", "description": "Hotel ID, for example HTL-GOA-02"},
+        "check_in": {"type": "string", "description": "Check-in date in YYYY-MM-DD"},
+        "check_out": {"type": "string", "description": "Check-out date in YYYY-MM-DD, after check_in"},
+        "guests": {"type": "integer", "description": "Number of guests, 1 to 8"},
+        "amount_inr": {"type": "integer", "description": "The exact total from get_hotel_quote, in INR"},
+        "idempotency_key": {"type": "string", "description": "A new unique key of 8 to 100 characters for each booking"}
+      },
+      "required": ["hotel_id", "check_in", "check_out", "amount_inr", "idempotency_key"]
+    }
+  },
+  {
+    "name": "get_weather",
+    "description": "Get the forecast high and low in Celsius for a city on a date, with a short summary.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "city": {"type": "string", "description": "One of: Bengaluru, Chennai, Delhi, Goa, Kolkata, Mumbai"},
+        "date": {"type": "string", "description": "Date in YYYY-MM-DD"}
+      },
+      "required": ["city", "date"]
+    }
+  }
+]

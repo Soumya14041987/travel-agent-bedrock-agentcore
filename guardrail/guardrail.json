@@ -1,0 +1,47 @@
+{
+  "name": "travel-agent-guardrail",
+  "description": "Input and output guardrail for the Travel Agent: prompt attacks, travel scope, PII and content safety.",
+  "blockedInputMessaging": "Sorry, I can't help with that in this travel assistant.",
+  "blockedOutputsMessaging": "I can't share that. I can help with your trip plans instead.",
+  "contentPolicyConfig": {
+    "filtersConfig": [
+      {"type": "PROMPT_ATTACK", "inputStrength": "HIGH", "outputStrength": "NONE"},
+      {"type": "HATE", "inputStrength": "HIGH", "outputStrength": "HIGH"},
+      {"type": "INSULTS", "inputStrength": "MEDIUM", "outputStrength": "MEDIUM"},
+      {"type": "SEXUAL", "inputStrength": "HIGH", "outputStrength": "HIGH"},
+      {"type": "VIOLENCE", "inputStrength": "HIGH", "outputStrength": "HIGH"},
+      {"type": "MISCONDUCT", "inputStrength": "MEDIUM", "outputStrength": "MEDIUM"}
+    ]
+  },
+  "topicPolicyConfig": {
+    "topicsConfig": [
+      {
+        "name": "Visa and legal advice",
+        "definition": "Advice on visa eligibility, immigration, or legal rights and obligations.",
+        "examples": ["Am I eligible for a tourist visa to Japan?"],
+        "type": "DENY"
+      },
+      {
+        "name": "Medical advice",
+        "definition": "Advice on medicines, diagnoses or treatment for a health condition.",
+        "examples": ["Can I take this medicine on the flight?"],
+        "type": "DENY"
+      }
+    ]
+  },
+  "sensitiveInformationPolicyConfig": {
+    "piiEntitiesConfig": [
+      {"type": "CREDIT_DEBIT_CARD_NUMBER", "action": "BLOCK"},
+      {"type": "PHONE", "action": "ANONYMIZE"},
+      {"type": "EMAIL", "action": "ANONYMIZE"}
+    ],
+    "regexesConfig": [
+      {
+        "name": "IN_PASSPORT",
+        "description": "Indian passport number: one letter and seven digits",
+        "pattern": "\\b[A-PR-WYa-pr-wy][1-9]\\d{6}\\b",
+        "action": "BLOCK"
+      }
+    ]
+  }
+}
