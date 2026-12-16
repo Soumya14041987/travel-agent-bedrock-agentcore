@@ -25,12 +25,13 @@ Search flights and hotels, get exact quotes, book with a cap-enforced total, and
 - **🔒 Safe bookings:** idempotent bookings in DynamoDB. A booking above the cap (25,000 INR by default) is refused.
 - **🛡️ Guardrails:** Bedrock Guardrails block prompt attacks, out-of-scope topics and card and passport numbers.
 - **🌐 Browser app:** a single-file web app with search, results with filters and sorting, a booking review step, trips and an assistant.
+- **🔐 Sign-in:** Amazon Cognito user pool with email sign-up. The browser uses the authorization code flow with PKCE, and the API verifies every request's ID token.
 - **📦 Infrastructure as code:** deployed with the AgentCore CLI, which generates an AWS CDK app.
 
 ## 🏗️ Architecture
 
 ```text
- Browser ──HTTPS──▶ UI Lambda (Function URL)
+ Browser ──Cognito sign-in, then HTTPS──▶ UI Lambda (Function URL)
                                   │
                 ┌─────────────────┴──────────────────┐
                 │ chat                               │ search / quote / book
@@ -108,7 +109,7 @@ python3 eval/eval_golden.py --runtime-arn <RUNTIME_ARN> --region us-east-1
 - **Cedar enforcement is off.** The Gateway policy engine runs in `LOG_ONLY`. The 25,000 INR booking cap is still enforced in the travel-tools Lambda.
 - **Mock supplier data.** Flights, hotels and weather come from deterministic mock data for India. Replace it with real supplier APIs before production.
 - **Flights are search-only** in the browser app. Only hotels can be booked.
-- **No authentication on the browser app.** Anyone with the Function URL can chat, search and book. Add Cognito sign-in, or another auth layer, before sharing the URL.
+- **No roles yet.** Every signed-in user is a traveller. There is no admin or agent role.
 
 ## 📚 Documentation
 
@@ -118,6 +119,8 @@ python3 eval/eval_golden.py --runtime-arn <RUNTIME_ARN> --region us-east-1
 ## 🛡️ Security
 
 - The browser never gets AWS credentials. The UI Lambda calls the runtime with its own IAM role.
+- Every API route except the catalogue needs a valid Cognito ID token. The Lambda checks the signature against the user pool's public keys, the audience, the issuer, and the expiry.
+- The chat traveller ID comes from the token's `sub`, so a user can't chat as someone else.
 - Secrets are not stored in the repo. Keep `agentcore/.env.local` and any access keys out of version control (see `.gitignore`).
 - Least-privilege IAM: each role has only the actions it needs. The runtime role includes `DeleteEvent` for the memory session manager.
 - The repo contains the AWS account ID in deployment config. Keep the repo private, or replace the ID with a placeholder before making it public.
