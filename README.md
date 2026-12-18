@@ -181,7 +181,7 @@ python3 eval/eval_golden.py --runtime-arn <RUNTIME_ARN> --region us-east-1
 
 ## 📄 License
 
-No license file has been added yet. Add a `LICENSE` file before publishing the repo publicly.
+Released under the [MIT License](LICENSE).
 
 ---
 
