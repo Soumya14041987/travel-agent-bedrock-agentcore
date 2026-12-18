@@ -25,3 +25,16 @@ lambda/travel_tools/function.zip
 .archify/
 .claude-flow/
 .DS_Store
+
+# Rendered from *.tmpl by scripts/render_config.py (they hold account-specific values)
+iam/gateway-permissions.json
+iam/lambda-permissions.json
+iam/runtime-permissions.json
+iam/trust-agentcore.json
+iam/web-lambda-permissions.json
+policy/book_hotel_cap.cedar
+policy/book_hotel_cap_limit.cedar
+lambda/travel_tools/target.json
+
+# Browser app bundle built by scripts/build_ui_bundle.sh
+build/

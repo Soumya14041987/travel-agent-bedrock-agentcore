@@ -1,0 +1,32 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "InvokeTravelAgentRuntime",
+      "Effect": "Allow",
+      "Action": "bedrock-agentcore:InvokeAgentRuntime",
+      "Resource": [
+        "${RUNTIME_ARN}",
+        "${RUNTIME_ARN}/runtime-endpoint/*"
+      ]
+    },
+    {
+      "Sid": "BookingIdempotencyTable",
+      "Effect": "Allow",
+      "Action": ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem", "dynamodb:Scan"],
+      "Resource": "arn:aws:dynamodb:${AWS_REGION}:${ACCOUNT_ID}:table/${TABLE_NAME}"
+    },
+    {
+      "Sid": "UserDataDeletion",
+      "Effect": "Allow",
+      "Action": [
+        "bedrock-agentcore:ListSessions",
+        "bedrock-agentcore:ListEvents",
+        "bedrock-agentcore:DeleteEvent",
+        "bedrock-agentcore:ListMemoryRecords",
+        "bedrock-agentcore:DeleteMemoryRecord"
+      ],
+      "Resource": "${MEMORY_ARN}"
+    }
+  ]
+}

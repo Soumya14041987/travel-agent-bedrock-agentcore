@@ -50,3 +50,10 @@ emits a synth-time warning listing the permissions that were not attached, and t
 
 `agentcore status` reports only the resources `agentcore.json` declares; resources you add here are visible
 through CloudFormation (`aws cloudformation describe-stack-resources`).
+
+## Per-account settings
+
+The stack's file-asset bucket and bootstrap qualifier come from the environment, not from the code:
+
+- `CDK_QUALIFIER`: the bootstrap qualifier (default `travelai`).
+- `CDK_FILE_ASSETS_BUCKET`: the bucket that holds the asset files. Unset, CDK uses the bucket that `cdk bootstrap` created for the qualifier. To keep the bucket the project used before, set `CDK_FILE_ASSETS_BUCKET=travel-aiagent`.

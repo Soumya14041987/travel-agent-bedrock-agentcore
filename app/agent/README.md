@@ -1,7 +1,7 @@
 # agent
 
 This folder is the code for the `agent` runtime. The AgentCore CLI created it
-with `agentcore add runtime`. It doesn't contain any code yet. This README
+with `agentcore add runtime`. This README
 explains what your code needs so that `agentcore dev` and `agentcore deploy`
 work.
 

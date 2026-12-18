@@ -1,0 +1,7 @@
+// Booking cap: refuse book_hotel above 25,000 INR. Checked by the Gateway before the Lambda runs.
+forbid (
+  principal == AgentCore::IamEntity::"${RUNTIME_ROLE_ARN}",
+  action == AgentCore::Action::"travel-tools___book_hotel",
+  resource == AgentCore::Gateway::"${GATEWAY_ARN}"
+)
+when { context.input.amount_inr > 25000 };

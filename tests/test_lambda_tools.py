@@ -123,3 +123,38 @@ def test_past_dates_are_rejected(table):
 
 def test_unknown_tool_is_reported(table):
     assert "unknown tool" in lf.lambda_handler({}, _ctx("drop_tables"))["error"]
+
+
+def test_reused_key_with_different_guests_is_rejected_not_reported_as_duplicate(table):
+    call("book_hotel", {**STAY, "amount_inr": 12400, "idempotency_key": "test-key-0004"})
+    bigger = {**STAY, "guests": 4, "amount_inr": 24800, "idempotency_key": "test-key-0004"}
+    assert "already used" in call("book_hotel", bigger)["error"]
+
+
+def test_duplicate_booking_response_is_json_serializable(table):
+    import json
+
+    args = {**STAY, "amount_inr": 12400, "idempotency_key": "test-key-0005"}
+    call("book_hotel", args)
+    duplicate = call("book_hotel", args)
+    assert duplicate["duplicate"] is True
+    json.dumps(duplicate)  # the Gateway serializes the response with plain json
+    assert duplicate["total_inr"] == 12400 and duplicate["guests"] == 2
+
+
+def test_same_key_from_two_owners_makes_two_bookings(table):
+    args = {**STAY, "amount_inr": 12400, "idempotency_key": "shared-key-0001"}
+    first = call("book_hotel", {**args, "owner": "user-a"})
+    second = call("book_hotel", {**args, "owner": "user-b"})
+    assert first["duplicate"] is False and second["duplicate"] is False
+    assert first["booking_id"] != second["booking_id"]
+    assert second["owner"] == "user-b"
+
+
+def test_weather_is_labelled_as_sample_data(table):
+    result = call("get_weather", {"city": "Goa", "date": "2030-02-01"})
+    assert "Sample data" in result["note"]
+
+
+def test_non_object_arguments_are_refused(table):
+    assert "JSON object" in lf.lambda_handler("not-a-dict", _ctx("search_flights"))["error"]
