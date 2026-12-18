@@ -9,7 +9,7 @@ Search flights and hotels, get exact quotes, book with a cap-enforced total, and
 [![Python](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![AWS](https://img.shields.io/badge/AWS-AgentCore-FF9900?logo=amazonaws&logoColor=white)](https://docs.aws.amazon.com/bedrock/latest/userguide/agents-agentcore.html)
 [![Strands](https://img.shields.io/badge/Strands%20Agents-SDK-7C3AED)](https://strandsagents.com/)
-[![Tests](https://img.shields.io/badge/tests-29%20passing-22C55E)](#testing)
+[![Tests](https://img.shields.io/badge/tests-37%20passing-22C55E)](#testing)
 
 [Features](#-features) · [Architecture](#-architecture) · [Quick start](#-quick-start) · [Deploy](#-deploy) · [Docs](#-documentation) · [Contributing](#-contributing)
 
@@ -23,7 +23,7 @@ Search flights and hotels, get exact quotes, book with a cap-enforced total, and
 - **🧠 Memory:** short-term memory per trip, and long-term preferences per traveller, stored in AgentCore Memory.
 - **🛫 Flights and hotels:** fare search for flights, stay search and exact quotes for hotels.
 - **🔒 Safe bookings:** idempotent bookings in DynamoDB. A booking above the cap (25,000 INR by default) is refused.
-- **🛡️ Guardrails:** Bedrock Guardrails block prompt attacks, out-of-scope topics and card and passport numbers.
+- **🛡️ Guardrails:** Bedrock Guardrails block prompt attacks, harmful content, and card, passport, Aadhaar and PAN numbers. Email and phone numbers are masked. Visa and medical questions are declined by the agent's prompt, not by a topic filter.
 - **🌐 Browser app:** a single-file web app with search, results with filters and sorting, a booking review step, trips and an assistant.
 - **🔐 Sign-in:** Amazon Cognito user pool with email sign-up. The browser uses the authorization code flow with PKCE, and the API verifies every request's ID token.
 - **📦 Infrastructure as code:** deployed with the AgentCore CLI, which generates an AWS CDK app.
@@ -84,7 +84,7 @@ The deployment is step by step in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). It c
 
 Summary:
 
-1. Create the DynamoDB table, IAM roles, `travel-tools` Lambda and Bedrock guardrail.
+1. Render the policy files with `python3 scripts/render_config.py` (they hold account-specific ARNs). Then create the DynamoDB table, IAM roles, `travel-tools` Lambda and Bedrock guardrail.
 2. Install the AgentCore CLI and create the project: `agentcore add memory | gateway | gateway-target | runtime`.
 3. Set runtime environment variables with `scripts/configure_cli_runtime.py`, then run `agentcore deploy`.
 4. Deploy the browser app (`web/`) as a Lambda with a Function URL.
@@ -110,6 +110,10 @@ python3 eval/eval_golden.py --runtime-arn <RUNTIME_ARN> --region us-east-1
 - **Mock supplier data.** Flights, hotels and weather come from deterministic mock data for India. Replace it with real supplier APIs before production.
 - **Flights are search-only** in the browser app. Only hotels can be booked.
 - **No roles yet.** Every signed-in user is a traveller. There is no admin or agent role.
+- **Demo bookings.** A hotel booking is saved to DynamoDB only. No hotel is contacted and nothing is charged. It shows in "My trips" only in the browser that made it.
+- **Sample data.** Weather, fares and rates are sample data, and the agent says so when it quotes them.
+- **Runtime trusts `traveler_id`.** Do not enable the Cognito JWT authorizer (`ALLOW_RUNTIME_JWT=1`) until the runtime reads identity from the verified token.
+- **No privacy notice yet.** *Delete my data* erases chat memory and bookings. The Cognito account itself stays; remove it with `aws cognito-idp admin-delete-user`. Chat memory is kept for 30 days.
 
 ## 📚 Documentation
 
@@ -120,10 +124,10 @@ python3 eval/eval_golden.py --runtime-arn <RUNTIME_ARN> --region us-east-1
 
 - The browser never gets AWS credentials. The UI Lambda calls the runtime with its own IAM role.
 - Every API route except the catalogue needs a valid Cognito ID token. The Lambda checks the signature against the user pool's public keys, the audience, the issuer, and the expiry.
-- The chat traveller ID comes from the token's `sub`, so a user can't chat as someone else.
+- Through the browser app, the chat traveller ID comes from the token's `sub`, so a user can't chat as someone else. The runtime itself still trusts the `traveler_id` payload field, so keep its access IAM-only.
 - Secrets are not stored in the repo. Keep `agentcore/.env.local` and any access keys out of version control (see `.gitignore`).
 - Least-privilege IAM: each role has only the actions it needs. The runtime role includes `DeleteEvent` for the memory session manager.
-- The repo contains the AWS account ID in deployment config. Keep the repo private, or replace the ID with a placeholder before making it public.
+- The policy files are rendered from templates, so the account ID is not in them. `agentcore/` is managed by the AgentCore CLI and still holds the account ID and resource IDs, and the account ID is in git history. Keep the repo private, or rewrite history and move `agentcore/` values to placeholders before making it public.
 
 ## 🤝 Contributing
 

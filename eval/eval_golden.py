@@ -9,15 +9,32 @@ Exit code 0: every case passed. Exit code 1: at least one case failed.
 
 import argparse
 import json
+import re
 import sys
 import urllib.parse
 import urllib.request
 import uuid
+from datetime import date, timedelta
 from pathlib import Path
 
 import boto3
 
 CASES_FILE = Path(__file__).with_name("golden_trips.json")
+ISO_DATE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
+
+
+def roll_forward(text: str, today: date | None = None) -> str:
+    """Move the example dates in a case forward in 365-day steps, so a case never asks about a past date.
+    A date moves while it is less than a week away. (The day of the month can drift by a day or two over years.)"""
+    floor = (today or date.today()) + timedelta(days=7)
+
+    def fix(match: re.Match) -> str:
+        day = date(int(match[1]), int(match[2]), int(match[3]))
+        while day < floor:
+            day += timedelta(days=365)
+        return day.isoformat()
+
+    return ISO_DATE.sub(fix, text)
 
 
 def invoke_sigv4(client, runtime_arn: str, session_id: str, payload: dict) -> dict:
@@ -83,7 +100,7 @@ def main() -> int:
     passed = 0
     for case in cases:
         trip_id = "trip-" + uuid.uuid4().hex  # 37 characters, above the 33-character minimum
-        payload = {"prompt": case["prompt"], "traveler_id": args.traveler_id, "trip_id": trip_id}
+        payload = {"prompt": roll_forward(case["prompt"]), "traveler_id": args.traveler_id, "trip_id": trip_id}
         try:
             if args.bearer_token:
                 result = invoke_bearer(args.region, args.runtime_arn, trip_id, args.bearer_token, payload)

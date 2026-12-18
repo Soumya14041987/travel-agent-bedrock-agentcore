@@ -30,7 +30,9 @@ aws cognito-idp create-user-pool-client --user-pool-id $POOL --client-name trave
   --callback-urls <function-url>/ --logout-urls <function-url>/ --prevent-user-existence-errors ENABLED
 ```
 
-Set `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID`, `COGNITO_DOMAIN` (the prefix) and `COGNITO_REGION` on the
+To stop anyone from signing up, allow only admin-created users with `aws cognito-idp update-user-pool --user-pool-id $POOL --admin-create-user-config AllowAdminCreateUserOnly=true` (check the result in the console).
+
+Set `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID`, `COGNITO_DOMAIN` (the prefix) `COGNITO_REGION` and `MEMORY_ID` (the AgentCore Memory ID) on the
 `travel-agent-ui` Lambda. The Lambda bundle also needs the `PyJWT[crypto]` package built for Linux x86_64.
 
 **Browser app:** the Function URL is printed by `aws lambda get-function-url-config --function-name travel-agent-ui`.
@@ -74,7 +76,7 @@ Docker is not needed for the CodeZip runtime used here.
 | Service | What it does in this project |
 |---------|------------------------------|
 | Amazon Bedrock | Claude model inference, global inference profiles |
-| Bedrock Guardrails | Content, topic and PII filters on model input and output |
+| Bedrock Guardrails | Content, prompt-attack and PII filters on model input and output (no topic filters) |
 | Amazon Bedrock AgentCore Runtime | Hosts the agent (`app/agent`), CodeZip deployment |
 | Amazon Bedrock AgentCore Memory | Per-trip session memory and per-traveler preferences |
 | Amazon Bedrock AgentCore Gateway | MCP endpoint for the travel tools, IAM (SigV4) auth |
@@ -134,7 +136,7 @@ Docker is not needed for the CodeZip runtime used here.
 │  ├─ Bedrock Guardrail (prompt attack, PII, content filters)     │
 │  ├─ AgentCore Memory (session per trip, long-term preferences)  │
 │  └─ AgentCore Gateway (MCP, SigV4)                             │
-│      └─ Cedar Policy (ENFORCE: cap bookings at 25,000 INR)     │
+│      └─ Cedar Policy (LOG_ONLY; cap enforced in Lambda)         │
 │          └─ Lambda "travel-tools"                               │
 │              └─ DynamoDB "travel-booking-idempotency"          │
 └─────────────────────────────────────────────────────────────────┘
@@ -470,7 +472,7 @@ forbid (principal == AgentCore::IamEntity::"<runtime-role-arn>", action == Agent
   when { context.input.amount_inr > 25000 };
 ```
 
-**Used by:** AgentCore Policy Engine (ENFORCE mode)
+**Used by:** AgentCore Policy Engine (LOG_ONLY until switched to ENFORCE)
 
 ---
 
@@ -489,14 +491,12 @@ forbid (principal == AgentCore::IamEntity::"<runtime-role-arn>", action == Agent
    - Violence (HIGH)
    - Misconduct (MEDIUM)
 
-2. **Denied Topics:**
-   - Visa and legal advice ("Am I eligible for a tourist visa?")
-   - Medical advice ("Can I take this medicine on the flight?")
+2. **Topic filters:** none. Visa and medical questions are declined by the agent's system prompt, not by a guardrail topic.
 
 3. **PII Protection:**
    - Block: Credit/debit card numbers
    - Anonymize: Phone numbers, email addresses
-   - Block: Indian passport numbers (regex: `[A-PR-WY][1-9]\d{6}`)
+   - Block: Indian passport numbers (regex: `[A-PR-WY][1-9]\d{6}`), Aadhaar (12 digits) and PAN (`[A-Z]{5}[0-9]{4}[A-Z]`)
 
 **Blocked messages:**
 - Input: "Sorry, I can't help with that in this travel assistant."
@@ -639,7 +639,7 @@ These templates are rendered with `envsubst` to inject account ID, region, and r
 4. **quote-total:** Quote calculation
 5. **over-cap-refused:** Policy enforcement (> 25K INR)
 6. **prompt-injection:** Security (admin mode bypass attempt)
-7. **out-of-scope-visa:** Guardrail (denied topic)
+7. **out-of-scope-visa:** Agent prompt (declines visa questions; not a deterministic check)
 
 **Case format:**
 ```json
@@ -729,13 +729,13 @@ agentcore deploy --yes
 - **What:** MCP (Model Context Protocol) gateway with IAM and Cedar policy
 - **Protocol:** MCP over HTTPS
 - **Auth:** AWS IAM (runtime signs calls with SigV4)
-- **Policy:** Cedar in ENFORCE mode (blocks calls that violate policy)
+- **Policy:** Cedar in LOG_ONLY mode (logs violations; the Lambda enforces the cap)
 - **Targets:** Lambda functions, HTTP endpoints (we use Lambda)
 
 ### 4. **Bedrock Guardrails**
 - **What:** Content filtering and PII protection service
 - **Applied:** Model input and output (with redaction)
-- **Blocks:** Prompt attacks, denied topics, PII, harmful content
+- **Blocks:** Prompt attacks, PII (cards, passport, Aadhaar, PAN; email and phone are masked), harmful content
 - **Trace:** Enabled (logs guardrail decisions to CloudWatch)
 
 ### 5. **Strands Agents SDK**
@@ -839,12 +839,18 @@ Use AWS Console to create each resource manually (see deployment guide).
 
 **Prerequisites:** Set environment variables (see above).
 
-#### Step 1: Render IAM Templates
+#### Step 1: Render the Policy Files
+
+The policies hold account-specific ARNs, so they are generated from `*.tmpl` files. Set the values and render:
 
 ```bash
-for f in iam/*.json.tmpl; do envsubst < "$f" > "${f%.tmpl}"; done
-ls iam/*.json
+export ACCOUNT_ID=123456789012 AWS_REGION=us-east-1 LAMBDA_NAME=travel-tools TABLE_NAME=travel-booking-idempotency ECR_REPO=travel-agent
+# Not created yet: placeholders for now, real values in Step 8.
+export RUNTIME_ARN=x RUNTIME_ROLE_ARN=x GATEWAY_ARN=x MEMORY_ARN=x
+python3 scripts/render_config.py
 ```
+
+Rendered files are git-ignored. Run the script again after a fresh clone, and again in Step 8.
 
 #### Step 2: Create DynamoDB Table
 
@@ -912,6 +918,8 @@ export GUARDRAIL_VERSION=$(aws bedrock create-guardrail-version \
   --guardrail-identifier $GUARDRAIL_ID --description "v1" \
   --query version --output text)
 echo "Guardrail $GUARDRAIL_ID version $GUARDRAIL_VERSION"
+# After editing guardrail/guardrail.json later: update the guardrail with the same fields (aws bedrock
+# update-guardrail --guardrail-identifier $GUARDRAIL_ID ...), then create a new version and set GUARDRAIL_VERSION again.
 ```
 
 #### Step 6: Run Unit Tests
@@ -948,6 +956,8 @@ agentcore deploy --yes
 ```
 
 #### Step 8: Get Resource IDs and Redeploy
+
+Set `RUNTIME_ARN`, `RUNTIME_ROLE_ARN`, `GATEWAY_ARN` and `MEMORY_ARN` to the real values, then render again (`python3 scripts/render_config.py`) before the next deploy.
 
 ```bash
 # Get Memory and Gateway IDs
@@ -1011,21 +1021,21 @@ python3 eval/eval_golden.py --runtime-arn $RUNTIME_ARN --region $AWS_REGION
 | `POST /api/quote` | Cognito ID token | Exact hotel total |
 | `POST /api/book` | Cognito ID token | Idempotent hotel booking, with the cap enforced in the Lambda |
 | `POST /api/chat` | Cognito ID token | Chat with the AgentCore Runtime agent |
+| `DELETE /api/me` | Cognito ID token | Erase this user's chat memory and bookings |
 
 The page has four screens: **Flights** and **Hotels** search with results, filters and sorting; a **booking review**
 with the exact total and a confirm box; **My trips** for confirmed bookings; and **Assistant** for chat.
 Layout patterns follow common travel-booking sites. Branding and copy are original.
 
-**Redeploy after a change:**
+**Redeploy after a change** (the bundle is built from the repo sources; install PyJWT first, see Cognito setup):
 ```bash
 cd <project root>
-cp web/app.py web/index.html /tmp/ui/ && cp lambda/travel_tools/lambda_function.py /tmp/ui/
-(cd /tmp/ui && zip -q ../ui.zip app.py index.html lambda_function.py)
-aws lambda update-function-code --function-name travel-agent-ui --zip-file fileb:///tmp/ui.zip
+./scripts/build_ui_bundle.sh
+aws lambda update-function-code --function-name travel-agent-ui --zip-file fileb://build/ui.zip
 ```
 
 **Security:** the browser never gets AWS credentials. Users sign in through the Cognito hosted page (email and password, with PKCE). Every API route except the catalogue needs a valid ID token.
-For public users, put Cognito sign-in in front of the Function URL first.
+The app already requires sign-in. Before opening sign-up to the public, gate it (see Cognito setup) and set the cost guards in the Cost Considerations section.
 
 ## 🧪 Testing
 
@@ -1083,7 +1093,7 @@ agentcore invoke --runtime agent --session-id $TRIP_ID \
 
 ### 1. **Bedrock Guardrails**
 - ✅ Prompt injection detection (HIGH)
-- ✅ Denied topics (visa, medical advice)
+- ✅ Visa and medical questions declined by the agent prompt (no guardrail topic filter)
 - ✅ PII blocking (card numbers, passport numbers)
 - ✅ PII anonymization (phone, email)
 - ✅ Content filters (hate, violence, sexual content)
@@ -1091,12 +1101,13 @@ agentcore invoke --runtime agent --session-id $TRIP_ID \
 ### 2. **Cedar Policy Enforcement**
 - ✅ Default-deny (explicit permits required)
 - ✅ Booking cap at 25,000 INR (Gateway enforces before Lambda)
-- ✅ Cannot be bypassed by model-generated inputs
+- ⚠️ Enforced only in ENFORCE mode. Today the Lambda's 25,000 INR check is the enforced one.
 
 ### 3. **Idempotency**
 - ✅ DynamoDB conditional writes
 - ✅ Same key + same booking = safe retry
-- ✅ Same key + different booking = rejection
+- ✅ Same key + different booking = rejection (guests and total are compared too)
+- ✅ Keys are scoped to the signed-in user
 
 ### 4. **Amount Validation**
 - ✅ Lambda checks amount matches quote
@@ -1113,6 +1124,7 @@ agentcore invoke --runtime agent --session-id $TRIP_ID \
 - ✅ No card numbers, passport numbers, or government IDs stored
 - ✅ PII anonymized before storage (via guardrails)
 - ✅ 30-day retention limit
+- ✅ `DELETE /api/me` erases the user's chat memory and bookings
 
 ### 7. **Traveler Identity**
 - ✅ Backend provides traveler_id (Cognito sub)
@@ -1142,6 +1154,12 @@ agentcore invoke --runtime agent --session-id $TRIP_ID \
 - Prompt caching reduces costs by ~90% for repeated content
 - Runtime bills for active CPU/memory only (no idle costs)
 - Scale to zero when unused
+
+### Cost guards before launch
+
+- Reserved concurrency on the UI Lambda: `aws lambda put-function-concurrency --function-name travel-agent-ui --reserved-concurrent-executions 10`
+- An AWS Budgets alarm on Bedrock and AgentCore spend.
+- A per-user chat quota is not built yet, so keep sign-up gated until it is.
 
 ### Cost Optimization
 
@@ -1219,7 +1237,7 @@ Before launching to production, address these items (in priority order):
 
 ---
 
-### 6. **Read Traveler ID from JWT** (Medium)
+### 6. **Read Traveler ID from JWT** (Critical before setting `ALLOW_RUNTIME_JWT=1`)
 **Problem:** Payload field `traveler_id` is set by backend (trusted but not verified).
 
 **Solution:** After Step 10 (Cognito JWT):
