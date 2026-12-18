@@ -12,27 +12,27 @@
       "envVars": [
         {
           "name": "MEMORY_ID",
-          "value": "TravelAgent_default_TravelMemory-L5bS2283Sh"
+          "value": "${MEMORY_ID}"
         },
         {
           "name": "GATEWAY_URL",
-          "value": "https://travelagent-default-travelgateway-vzyx0y0xek.gateway.bedrock-agentcore.us-east-1.amazonaws.com/mcp"
+          "value": "${GATEWAY_URL}"
         },
         {
           "name": "GUARDRAIL_ID",
-          "value": "2iafba1k3uxw"
+          "value": "${GUARDRAIL_ID}"
         },
         {
           "name": "GUARDRAIL_VERSION",
-          "value": "2"
+          "value": "${GUARDRAIL_VERSION}"
         },
         {
           "name": "MODEL_ID",
-          "value": "global.anthropic.claude-sonnet-4-6"
+          "value": "${MODEL_ID}"
         }
       ],
       "protocol": "HTTP",
-      "executionRoleArn": "arn:aws:iam::054037100898:role/travel-agentcore-runtime-role",
+      "executionRoleArn": "${RUNTIME_ROLE_ARN}",
       "additionalPolicies": [
         "iam/runtime-permissions.json"
       ]
@@ -73,7 +73,7 @@
           "name": "travel-tools",
           "targetType": "lambdaFunctionArn",
           "lambdaFunctionArn": {
-            "lambdaArn": "arn:aws:lambda:us-east-1:054037100898:function:travel-tools",
+            "lambdaArn": "${LAMBDA_ARN}",
             "toolSchemaFile": "lambda/travel_tools/tool_schema.json"
           }
         }
@@ -85,7 +85,7 @@
         "policyEngineName": "TravelPolicy",
         "mode": "LOG_ONLY"
       },
-      "executionRoleArn": "arn:aws:iam::054037100898:role/travel-agentcore-gateway-role"
+      "executionRoleArn": "${GATEWAY_ROLE_ARN}"
     }
   ],
   "policyEngines": [
@@ -94,7 +94,7 @@
       "policies": [
         {
           "name": "book_hotel_cap",
-          "statement": "// Gateway policy for the Travel Agent.\n// 1. Permit the five travel tools on this gateway. Cedar is default-deny, so without this permit\n//    every tool call is refused.\n// 2. Forbid book_hotel when the requested amount is above the 25,000 INR cap. The Gateway checks\n//    this before the Lambda runs. Bookings above the cap need a traveler-confirmation flow outside the LLM.\npermit (\n  principal == AgentCore::IamEntity::\"arn:aws:iam::054037100898:role/travel-agentcore-runtime-role\",\n  action in [\n    AgentCore::Action::\"travel-tools___search_flights\",\n    AgentCore::Action::\"travel-tools___search_hotels\",\n    AgentCore::Action::\"travel-tools___get_hotel_quote\",\n    AgentCore::Action::\"travel-tools___book_hotel\",\n    AgentCore::Action::\"travel-tools___get_weather\"\n  ],\n  resource == AgentCore::Gateway::\"arn:aws:bedrock-agentcore:us-east-1:054037100898:gateway/travelagent-default-travelgateway-vzyx0y0xek\"\n);\n",
+          "statement": "// Gateway policy for the Travel Agent.\n// 1. Permit the five travel tools on this gateway. Cedar is default-deny, so without this permit\n//    every tool call is refused.\n// 2. Forbid book_hotel when the requested amount is above the 25,000 INR cap. The Gateway checks\n//    this before the Lambda runs. Bookings above the cap need a traveler-confirmation flow outside the LLM.\npermit (\n  principal == AgentCore::IamEntity::\"${RUNTIME_ROLE_ARN}\",\n  action in [\n    AgentCore::Action::\"travel-tools___search_flights\",\n    AgentCore::Action::\"travel-tools___search_hotels\",\n    AgentCore::Action::\"travel-tools___get_hotel_quote\",\n    AgentCore::Action::\"travel-tools___book_hotel\",\n    AgentCore::Action::\"travel-tools___get_weather\"\n  ],\n  resource == AgentCore::Gateway::\"${GATEWAY_ARN}\"\n);\n",
           "sourceFile": "policy/book_hotel_cap.cedar",
           "validationMode": "FAIL_ON_ANY_FINDINGS",
           "enforcementMode": "ACTIVE",
@@ -102,7 +102,7 @@
         },
         {
           "name": "book_hotel_cap_limit",
-          "statement": "// Booking cap: refuse book_hotel above 25,000 INR. Checked by the Gateway before the Lambda runs.\nforbid (\n  principal == AgentCore::IamEntity::\"arn:aws:iam::054037100898:role/travel-agentcore-runtime-role\",\n  action == AgentCore::Action::\"travel-tools___book_hotel\",\n  resource == AgentCore::Gateway::\"arn:aws:bedrock-agentcore:us-east-1:054037100898:gateway/travelagent-default-travelgateway-vzyx0y0xek\"\n)\nwhen { context.input.amount_inr > 25000 };\n",
+          "statement": "// Booking cap: refuse book_hotel above 25,000 INR. Checked by the Gateway before the Lambda runs.\nforbid (\n  principal == AgentCore::IamEntity::\"${RUNTIME_ROLE_ARN}\",\n  action == AgentCore::Action::\"travel-tools___book_hotel\",\n  resource == AgentCore::Gateway::\"${GATEWAY_ARN}\"\n)\nwhen { context.input.amount_inr > 25000 };\n",
           "sourceFile": "policy/book_hotel_cap_limit.cedar",
           "validationMode": "IGNORE_ALL_FINDINGS",
           "enforcementMode": "ACTIVE",

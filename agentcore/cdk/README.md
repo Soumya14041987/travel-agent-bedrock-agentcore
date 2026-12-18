@@ -56,4 +56,4 @@ through CloudFormation (`aws cloudformation describe-stack-resources`).
 The stack's file-asset bucket and bootstrap qualifier come from the environment, not from the code:
 
 - `CDK_QUALIFIER`: the bootstrap qualifier (default `travelai`).
-- `CDK_FILE_ASSETS_BUCKET`: the bucket that holds the asset files. Unset, CDK uses the bucket that `cdk bootstrap` created for the qualifier. To keep the bucket the project used before, set `CDK_FILE_ASSETS_BUCKET=travel-aiagent`.
+- `CDK_FILE_ASSETS_BUCKET`: the bucket that holds the asset files. Unset, CDK uses the bucket that `cdk bootstrap` created for the qualifier. To use a specific bucket, set `CDK_FILE_ASSETS_BUCKET` to its name.

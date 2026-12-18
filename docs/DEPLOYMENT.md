@@ -16,7 +16,7 @@ Deployed in `us-east-1`. The agent is live, and so is the browser app.
 | Guardrail | `travel-agent-guardrail`, version 1 | Live |
 | Booking store | DynamoDB `travel-booking-idempotency` (on-demand) | Live |
 | Cedar policies | `TravelPolicy`: `book_hotel_cap` (permit) and `book_hotel_cap_limit` (forbid) | Gateway in `LOG_ONLY` mode, see Known Issues |
-| CDK bootstrap | Bucket `travel-aiagent`, qualifier `travelai` | Live |
+| CDK bootstrap | Asset bucket and qualifier set per account (see `agentcore/cdk/README.md`) | Live |
 
 **Cognito sign-in setup** (once per deployment):
 
@@ -84,7 +84,7 @@ Docker is not needed for the CodeZip runtime used here.
 | AWS Lambda | `travel-tools` (the 5 tools) and `travel-agent-ui` (browser app) |
 | Lambda Function URL | Public HTTPS endpoint for the browser app |
 | Amazon DynamoDB | Idempotent booking records (`travel-booking-idempotency`) |
-| Amazon S3 | CDK staging bucket (`travel-aiagent`) for deploy assets and the tool schema |
+| Amazon S3 | CDK staging bucket for deploy assets and the tool schema |
 | AWS CloudFormation | Stack `AgentCore-TravelAgent-default` created by the CLI |
 | AWS CDK (bootstrap) | Deploy infrastructure: `CDKToolkit` stack, `travelai` qualifier |
 | AWS IAM | Four roles: UI Lambda, Runtime, Gateway, travel-tools Lambda |
@@ -514,7 +514,7 @@ forbid (principal == AgentCore::IamEntity::"<runtime-role-arn>", action == Agent
 
 ### 🔐 **iam/** - IAM Policies
 
-These templates are rendered with `envsubst` to inject account ID, region, and resource names.
+These templates are rendered by `scripts/render_config.py` (see Step 1), which fills in the account ID, region and resource names from your environment.
 
 #### **lambda-trust.json**
 **Purpose:** Lambda execution role trust policy.
@@ -844,13 +844,14 @@ Use AWS Console to create each resource manually (see deployment guide).
 The policies hold account-specific ARNs, so they are generated from `*.tmpl` files. Set the values and render:
 
 ```bash
-export ACCOUNT_ID=123456789012 AWS_REGION=us-east-1 LAMBDA_NAME=travel-tools TABLE_NAME=travel-booking-idempotency ECR_REPO=travel-agent
-# Not created yet: placeholders for now, real values in Step 8.
-export RUNTIME_ARN=x RUNTIME_ROLE_ARN=x GATEWAY_ARN=x MEMORY_ARN=x
+export ACCOUNT_ID=123456789012 AWS_REGION=us-east-1 LAMBDA_NAME=travel-tools LAMBDA_ARN=x TABLE_NAME=travel-booking-idempotency ECR_REPO=travel-agent
+# Not created yet: placeholders for now. Real values come in Step 8.
+export RUNTIME_ARN=x RUNTIME_ROLE_ARN=x GATEWAY_ARN=x GATEWAY_ROLE_ARN=x GATEWAY_URL=x MEMORY_ARN=x MEMORY_ID=x
+export GUARDRAIL_ID=x GUARDRAIL_VERSION=1 MODEL_ID=global.anthropic.claude-sonnet-5-5
 python3 scripts/render_config.py
 ```
 
-Rendered files are git-ignored. Run the script again after a fresh clone, and again in Step 8.
+The rendered files hold your account values, so they are git-ignored (IAM, Cedar, the tool target, and `agentcore/agentcore.json` and `agentcore/aws-targets.json`). Run the script again after a fresh clone, and again in Step 8.
 
 #### Step 2: Create DynamoDB Table
 
@@ -957,7 +958,7 @@ agentcore deploy --yes
 
 #### Step 8: Get Resource IDs and Redeploy
 
-Set `RUNTIME_ARN`, `RUNTIME_ROLE_ARN`, `GATEWAY_ARN` and `MEMORY_ARN` to the real values, then render again (`python3 scripts/render_config.py`) before the next deploy.
+Set every value from Step 1 to its real ID (runtime, gateway, memory, guardrail and model), then render again (`python3 scripts/render_config.py`) before the next deploy.
 
 ```bash
 # Get Memory and Gateway IDs
