@@ -9,99 +9,134 @@ Search flights and hotels, get exact quotes, book with a cap-enforced total, and
 [![Python](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![AWS](https://img.shields.io/badge/AWS-AgentCore-FF9900?logo=amazonaws&logoColor=white)](https://docs.aws.amazon.com/bedrock/latest/userguide/agents-agentcore.html)
 [![Strands](https://img.shields.io/badge/Strands%20Agents-SDK-7C3AED)](https://strandsagents.com/)
-[![Tests](https://img.shields.io/badge/tests-37%20passing-22C55E)](#testing)
+[![Tests](https://img.shields.io/badge/tests-58%20passing-22C55E)](#-testing)
 
-[Features](#-features) · [Architecture](#-architecture) · [Quick start](#-quick-start) · [Deploy](#-deploy) · [Docs](#-documentation) · [Contributing](#-contributing)
+[Project](#-project) · [About](#-about) · [Prerequisites](#-prerequisites) · [Tech stack](#-tech-stack) · [Step by step](#-step-by-step) · [Testing](#-testing) · [Limitations](#-known-limitations)
 
 </div>
 
 ---
 
-## ✨ Features
+## 📌 Project
 
-- **🤖 Chat agent:** a Claude model on Amazon Bedrock, with a Strands agent that calls travel tools through an AgentCore Gateway.
-- **🧠 Memory:** short-term memory per trip, and long-term preferences per traveller, stored in AgentCore Memory.
-- **🛫 Flights and hotels:** fare search for flights, stay search and exact quotes for hotels.
-- **🔒 Safe bookings:** idempotent bookings in DynamoDB. A booking above the cap (25,000 INR by default) is refused.
-- **🛡️ Guardrails:** Bedrock Guardrails block prompt attacks, harmful content, and card, passport, Aadhaar and PAN numbers. Email and phone numbers are masked. Visa and medical questions are declined by the agent's prompt, not by a topic filter.
-- **🌐 Browser app:** a single-file web app with search, results with filters and sorting, a booking review step, trips and an assistant.
-- **🔐 Sign-in:** Amazon Cognito user pool with email sign-up. The browser uses the authorization code flow with PKCE, and the API verifies every request's ID token.
-- **📦 Infrastructure as code:** deployed with the AgentCore CLI, which generates an AWS CDK app.
+TravelAgent is a demo of a travel-booking product with an AI assistant in front of it. There are two ways in:
 
-## 🏗️ Architecture
+- **A web app** where a signed-in user searches flights and hotels, reviews a price, and books a hotel.
+- **A chat assistant** that answers in plain language and calls the same travel tools behind the scenes.
 
-```text
- Browser ──Cognito sign-in, then HTTPS──▶ UI Lambda (Function URL)
-                                  │
-                ┌─────────────────┴──────────────────┐
-                │ chat                               │ search / quote / book
-                ▼                                    ▼
-      AgentCore Runtime (agent)              travel-tools Lambda ◀──┐
-        │      │       │                              │               │
-        │      │       └── Memory                    ▼               │
-        │      └── Guardrail                    DynamoDB (bookings)  │
-        ▼                                                             │
-     Bedrock (Claude)          AgentCore Gateway (MCP, SigV4) ────────┘
-                                  │
-                                  └── Cedar policy engine
-```
+Both use the same travel tools, so the answers match what the web app shows.
 
-Each component, its IAM role and its deploy step are described in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+> **Status: demo.** The flight, hotel and weather data is sample data. Hotel bookings are saved but no hotel is contacted and nothing is charged.
 
-## 📁 Repository layout
+## 💡 About
 
-```text
-.
-├── app/agent/          Agent runtime: Strands agent, memory hooks, entrypoint
-├── lambda/travel_tools Travel tools Lambda (5 tools) and Gateway target template
-├── web/                Browser app: index.html (UI) and app.py (Lambda API)
-├── agentcore/          AgentCore CLI project spec and generated CDK app
-├── policy/             Cedar policies for the Gateway
-├── guardrail/          Bedrock Guardrail definition
-├── iam/                IAM trust and permission policies (templates and rendered)
-├── scripts/            Helper to set runtime environment variables
-├── eval/               Golden-trip evaluation cases and runner
-├── tests/              Unit tests (no AWS calls)
-└── docs/               Full deployment guide and reference
-```
+The project shows how the pieces of an AI agent fit together on AWS:
 
-## 🚀 Quick start
+| Piece | What it does, in one line |
+|-------|---------------------------|
+| **Agent** | The chat brain. It reads the user's message, decides which tool to call, and writes the answer. |
+| **Tools** | Search flights, search hotels, get a quote, book a hotel, get the weather. |
+| **Gateway** | The safe door between the agent and the tools. Only allowed calls get through. |
+| **Memory** | Remembers each trip's conversation and each traveller's preferences. |
+| **Guardrail** | Blocks prompt attacks and sensitive numbers such as card and passport numbers. |
+| **Web app** | The browser screens: search, results, booking review, trips and chat. |
+| **Sign-in** | Email sign-up and sign-in. Every request is checked against a signed token. |
 
-**Requirements:** an AWS account with Bedrock model access, AWS credentials, Node.js 24 or newer, Python 3.12, and [uv](https://docs.astral.sh/uv/).
+**Rules the system enforces:**
+- A booking above **25,000 INR** is refused, whatever the chat says.
+- Booking the same request twice does not create two bookings.
+- The price the user confirms is the price that gets booked.
+- Users can delete their chat history and bookings from the app.
 
-```bash
-# 1. Install dependencies for the agent and the tests
-cd app/agent && uv sync --frozen --no-dev && cd ../..
-uv pip install --python app/agent/.venv/bin/python pytest moto boto3
+## 🧰 Prerequisites
 
-# 2. Run the unit tests
-app/agent/.venv/bin/python -m pytest tests -q
-```
+You need:
 
-## 🌍 Deploy
+- **An AWS account** with access to Amazon Bedrock models, and permission to create the services listed in the tech stack.
+- **AWS credentials** on your machine (for example through `aws configure`).
+- **Bedrock model access** for the Claude model you choose. Check it in the Bedrock console first.
+- **Python 3.12** and [uv](https://docs.astral.sh/uv/) (installs the agent's dependencies).
+- **Node.js 24 or newer** (for the AgentCore CLI and the CDK app).
+- **AWS CLI** and **Git**.
 
-The deployment is step by step in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). It covers DynamoDB, IAM roles, the Lambda, the guardrail, AgentCore Memory, the Gateway, the Cedar policy, the runtime, and the browser app.
+## 🧱 Tech stack
 
-Summary:
+| Layer | Technology |
+|-------|-----------|
+| AI model | Claude on Amazon Bedrock |
+| Agent framework | Strands Agents SDK (Python) |
+| Agent hosting | Amazon Bedrock AgentCore Runtime |
+| Tool access | AgentCore Gateway (MCP) with a Cedar policy engine |
+| Memory | AgentCore Memory (short-term per trip, long-term per traveller) |
+| Safety | Bedrock Guardrails |
+| Tools backend | AWS Lambda (`travel-tools`), with DynamoDB for bookings |
+| Web app | One HTML page (`web/index.html`) and a Lambda API (`web/app.py`) behind a Function URL |
+| Sign-in | Amazon Cognito user pool (email, PKCE, ID-token checks) |
+| Infrastructure | AgentCore CLI, which generates an AWS CDK app |
+| Tests | pytest, moto |
 
-1. Render the policy files with `python3 scripts/render_config.py` (they hold account-specific ARNs). Then create the DynamoDB table, IAM roles, `travel-tools` Lambda and Bedrock guardrail.
-2. Install the AgentCore CLI and create the project: `agentcore add memory | gateway | gateway-target | runtime`.
-3. Set runtime environment variables with `scripts/configure_cli_runtime.py`, then run `agentcore deploy`.
-4. Deploy the browser app (`web/`) as a Lambda with a Function URL.
+## 🪜 Step by step
+
+This is the short version. The full commands and the reasons behind each step are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+**Phase 1: Set up your values**
+1. Choose a region, for example `us-east-1`, and note your account ID.
+2. Run `python3 scripts/render_config.py` with those values. It creates the policy files from their templates.
+
+**Phase 2: Build the AWS basics**
+3. Create the DynamoDB table for bookings.
+4. Create the IAM roles, so each part has only the permissions it needs.
+5. Deploy the `travel-tools` Lambda.
+6. Create the Bedrock guardrail and note its ID and version.
+
+**Phase 3: Build the agent**
+7. Install the AgentCore CLI and add the memory, gateway, policy and runtime.
+8. Set the runtime's settings with `scripts/configure_cli_runtime.py`, then run `agentcore deploy`.
+9. Note the runtime, gateway and memory IDs, render the policies again, and redeploy.
+
+**Phase 4: Add the web app**
+10. Create the Cognito user pool and its app client.
+11. Build the browser bundle with `./scripts/build_ui_bundle.sh`.
+12. Deploy it as the `travel-agent-ui` Lambda, and turn on its Function URL.
+13. Open the URL, sign up, search, book a demo hotel and try the chat.
+
+**Phase 5: Check it works**
+14. Run the unit tests and the golden-trip evaluation (see [Testing](#-testing)).
 
 > [!IMPORTANT]
-> Use a model your account can call. Check Bedrock model access in the console first. Your `GUARDRAIL_ID` and `GUARDRAIL_VERSION` come from step 1.
+> Use a model your account can call. Check Bedrock model access in the console first. The guardrail ID and version from phase 2 go into the runtime's settings in phase 3.
 
 ## 🧪 Testing
 
+Unit tests need no AWS account:
+
 ```bash
-app/agent/.venv/bin/python -m pytest tests -q        # unit tests, no AWS calls
+cd app/agent && uv sync --frozen --no-dev && cd ../..
+uv pip install --python app/agent/.venv/bin/python pytest moto boto3
+app/agent/.venv/bin/python -m pytest tests -q
 ```
 
 The golden-trip evaluation runs against a deployed runtime:
 
 ```bash
 python3 eval/eval_golden.py --runtime-arn <RUNTIME_ARN> --region us-east-1
+```
+
+## 📁 Repository layout
+
+```text
+.
+├── app/agent/           Agent runtime: Strands agent, memory hooks, entrypoint
+├── lambda/travel_tools/ Travel tools Lambda (5 tools) and Gateway target template
+├── web/                 Browser app: index.html (UI) and app.py (Lambda API)
+├── agentcore/           AgentCore CLI project spec and generated CDK app
+├── policy/              Cedar policy templates for the Gateway
+├── guardrail/           Bedrock Guardrail definition
+├── iam/                 IAM policy templates (*.tmpl are rendered into *.json)
+├── scripts/             render_config.py, build_ui_bundle.sh, configure_cli_runtime.py
+├── eval/                Golden-trip evaluation cases and runner
+├── tests/               Unit tests (no AWS calls)
+└── docs/                Full deployment guide and reference
 ```
 
 ## 🧭 Known limitations
@@ -117,25 +152,31 @@ python3 eval/eval_golden.py --runtime-arn <RUNTIME_ARN> --region us-east-1
 
 ## 📚 Documentation
 
-- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): full deployment guide, file-by-file reference, troubleshooting, and cost notes
-- [SECURITY](#-security): reporting and hardening notes
+- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): full deployment guide, file-by-file reference, troubleshooting and cost notes
+- [agentcore/cdk/README.md](agentcore/cdk/README.md): per-account CDK settings
 
 ## 🛡️ Security
 
 - The browser never gets AWS credentials. The UI Lambda calls the runtime with its own IAM role.
-- Every API route except the catalogue needs a valid Cognito ID token. The Lambda checks the signature against the user pool's public keys, the audience, the issuer, and the expiry.
+- Every API route except the catalogue needs a valid Cognito ID token. The Lambda checks the signature against the user pool's public keys, the audience, the issuer and the expiry.
 - Through the browser app, the chat traveller ID comes from the token's `sub`, so a user can't chat as someone else. The runtime itself still trusts the `traveler_id` payload field, so keep its access IAM-only.
 - Secrets are not stored in the repo. Keep `agentcore/.env.local` and any access keys out of version control (see `.gitignore`).
-- Least-privilege IAM: each role has only the actions it needs. The runtime role includes `DeleteEvent` for the memory session manager.
+- Least-privilege IAM: each role has only the actions it needs.
 - The policy files are rendered from templates, so the account ID is not in them. `agentcore/` is managed by the AgentCore CLI and still holds the account ID and resource IDs, and the account ID is in git history. Keep the repo private, or rewrite history and move `agentcore/` values to placeholders before making it public.
 
 ## 🤝 Contributing
 
-Contributions are welcome. Please:
-
 1. Fork the repo and create a branch from `main`.
 2. Run `app/agent/.venv/bin/python -m pytest tests -q` and make sure it passes.
 3. Keep changes small and explain the reason in the pull request.
+
+## 👋 Follow along
+
+- **LinkedIn:** [aiops-genai-developer](https://www.linkedin.com/in/aiops-genai-developer)
+- **AWS Builder Center:** [builder.aws.com](https://builder.aws.com/)
+- **Medium:** [@soumya14041987](https://medium.com/@soumya14041987)
+- **YouTube:** [@soumyadipchatterjee2267](https://www.youtube.com/@soumyadipchatterjee2267)
+- **X:** [@AIWithSoumya](https://x.com/AIWithSoumya)
 
 ## 📄 License
 
