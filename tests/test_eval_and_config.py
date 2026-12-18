@@ -33,8 +33,10 @@ def test_past_dates_move_forward_past_the_one_week_floor():
 
 
 def test_renderer_fills_every_placeholder_in_a_copy_of_the_templates(tmp_path):
-    for folder in render_config.TEMPLATE_DIRS:
-        shutil.copytree(ROOT / folder, tmp_path / folder, ignore=shutil.ignore_patterns("*.zip"))
+    for folder in render_config.TEMPLATE_DIRS:  # copy only the templates, not node_modules or build output
+        (tmp_path / folder).mkdir(parents=True, exist_ok=True)
+        for template in (ROOT / folder).glob("*.tmpl"):
+            shutil.copy(template, tmp_path / folder / template.name)
     values = {name: f"VALUE_{name}" for name in render_config.REQUIRED}
     written = render_config.render_all(tmp_path, values)
     assert written, "no templates were rendered"

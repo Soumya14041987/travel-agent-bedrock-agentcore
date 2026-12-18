@@ -35,8 +35,10 @@ Write these down first. Every later step uses them.
 The IAM and Cedar files contain account-specific ARNs, so they are generated from templates. On your computer, from the repo root:
 
 ```bash
-export ACCOUNT_ID=123456789012 AWS_REGION=us-east-1 LAMBDA_NAME=travel-tools TABLE_NAME=travel-booking-idempotency ECR_REPO=travel-agent
-export RUNTIME_ARN=x RUNTIME_ROLE_ARN=x GATEWAY_ARN=x MEMORY_ARN=x   # placeholders; fill in later (see section 10)
+export ACCOUNT_ID=123456789012 AWS_REGION=us-east-1 LAMBDA_NAME=travel-tools LAMBDA_ARN=x TABLE_NAME=travel-booking-idempotency ECR_REPO=travel-agent
+# Not created yet: placeholders for now. Real values come in Step 8.
+export RUNTIME_ARN=x RUNTIME_ROLE_ARN=x GATEWAY_ARN=x GATEWAY_ROLE_ARN=x GATEWAY_URL=x MEMORY_ARN=x MEMORY_ID=x
+export GUARDRAIL_ID=x GUARDRAIL_VERSION=1 MODEL_ID=global.anthropic.claude-sonnet-5-5   # placeholders; fill in later (see section 10)
 python3 scripts/render_config.py
 ```
 
