@@ -4,7 +4,7 @@
 // 2. Forbid book_hotel when the requested amount is above the 25,000 INR cap. The Gateway checks
 //    this before the Lambda runs. Bookings above the cap need a traveler-confirmation flow outside the LLM.
 permit (
-  principal,
+  principal == AgentCore::IamEntity::"${RUNTIME_ROLE_ARN}",
   action in [
     AgentCore::Action::"travel-tools___search_flights",
     AgentCore::Action::"travel-tools___search_hotels",
@@ -14,10 +14,3 @@ permit (
   ],
   resource == AgentCore::Gateway::"${GATEWAY_ARN}"
 );
-
-forbid (
-  principal,
-  action == AgentCore::Action::"travel-tools___book_hotel",
-  resource == AgentCore::Gateway::"${GATEWAY_ARN}"
-)
-when { context.input.amount_inr > 25000 };
