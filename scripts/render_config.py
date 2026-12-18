@@ -15,10 +15,11 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-TEMPLATE_DIRS = ["iam", "policy", "lambda/travel_tools"]
+TEMPLATE_DIRS = ["agentcore", "iam", "policy", "lambda/travel_tools"]
 REQUIRED = [
-    "ACCOUNT_ID", "AWS_REGION", "LAMBDA_NAME", "TABLE_NAME", "ECR_REPO",
-    "RUNTIME_ARN", "RUNTIME_ROLE_ARN", "GATEWAY_ARN", "MEMORY_ARN",
+    "ACCOUNT_ID", "AWS_REGION", "LAMBDA_NAME", "LAMBDA_ARN", "TABLE_NAME", "ECR_REPO",
+    "RUNTIME_ARN", "RUNTIME_ROLE_ARN", "GATEWAY_ARN", "GATEWAY_ROLE_ARN", "GATEWAY_URL", "MEMORY_ARN", "MEMORY_ID",
+    "GUARDRAIL_ID", "GUARDRAIL_VERSION", "MODEL_ID",
 ]
 
 

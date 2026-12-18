@@ -38,3 +38,5 @@ lambda/travel_tools/target.json
 
 # Browser app bundle built by scripts/build_ui_bundle.sh
 build/
+agentcore/agentcore.json
+agentcore/aws-targets.json

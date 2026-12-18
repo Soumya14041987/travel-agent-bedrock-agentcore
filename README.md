@@ -81,7 +81,7 @@ This is the short version. The full commands and the reasons behind each step ar
 
 **Phase 1: Set up your values**
 1. Choose a region, for example `us-east-1`, and note your account ID.
-2. Run `python3 scripts/render_config.py` with those values. It creates the policy files from their templates.
+2. Run `python3 scripts/render_config.py` with those values. It creates the policy and agent config files from their templates.
 
 **Phase 2: Build the AWS basics**
 3. Create the DynamoDB table for bookings.
@@ -163,7 +163,7 @@ python3 eval/eval_golden.py --runtime-arn <RUNTIME_ARN> --region us-east-1
 - Through the browser app, the chat traveller ID comes from the token's `sub`, so a user can't chat as someone else. The runtime itself still trusts the `traveler_id` payload field, so keep its access IAM-only.
 - Secrets are not stored in the repo. Keep `agentcore/.env.local` and any access keys out of version control (see `.gitignore`).
 - Least-privilege IAM: each role has only the actions it needs.
-- The policy files are rendered from templates, so the account ID is not in them. `agentcore/` is managed by the AgentCore CLI and still holds the account ID and resource IDs, and the account ID is in git history. Keep the repo private, or rewrite history and move `agentcore/` values to placeholders before making it public.
+- Account IDs, resource IDs, the gateway URL and the guardrail ID are not in the repo. They are rendered from templates (`*.tmpl`) into git-ignored files, using values from your environment. Git history from before this change still contains the old values.
 
 ## 🤝 Contributing
 
