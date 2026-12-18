@@ -153,6 +153,7 @@ python3 eval/eval_golden.py --runtime-arn <RUNTIME_ARN> --region us-east-1
 ## 📚 Documentation
 
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): full deployment guide, file-by-file reference, troubleshooting and cost notes
+- [docs/CONSOLE_GUIDE.md](docs/CONSOLE_GUIDE.md): build the whole stack in the AWS console, service by service (no CLI needed)
 - [agentcore/cdk/README.md](agentcore/cdk/README.md): per-account CDK settings
 
 ## 🛡️ Security
