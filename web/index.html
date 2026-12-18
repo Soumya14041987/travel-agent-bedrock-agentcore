@@ -182,7 +182,7 @@
   </div>
 </section>
 
-<main>
+<main id="content">
   <!-- SIGN IN -->
   <section id="view-signin" class="hidden" aria-label="Sign in">
     <div class="card" style="max-width:520px;margin:40px auto;padding:28px;text-align:center">
@@ -269,8 +269,11 @@
       </div>
       <div class="card" style="padding:18px">
         <h2 style="margin:0 0 6px;font-size:20px">Your bookings</h2>
-        <p class="muted" style="margin:0 0 14px">Hotel bookings are confirmed here. Flight search results are saved only if you book a hotel for the same trip.</p>
+        <p class="muted" style="margin:0 0 14px">Demo bookings: no hotel is contacted. They are saved in this browser only, not on your account. Flight searches are not saved.</p>
         <div id="bookingDetail"></div>
+        <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
+        <p class="muted" style="font-size:13px;margin:0 0 10px">Your chat history is kept for 30 days. Demo bookings are kept until you delete them. Deleting removes both and signs you out.</p>
+        <button class="btn ghost small no-print" id="deleteData" type="button">Delete my data</button>
       </div>
     </div>
   </section>
@@ -302,6 +305,7 @@
     <h2 id="reviewTitle">Review your booking</h2>
     <p class="muted" id="reviewSub"></p>
     <div class="rows" id="reviewRows"></div>
+    <p class="muted" style="font-size:13px;margin:0">Demo: no hotel is contacted and nothing is charged. The booking is kept in this browser only.</p>
     <div class="notice bad hidden" id="reviewErr" role="alert"></div>
     <label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-size:14px">
       <input type="checkbox" id="reviewOk"> I confirm the total shown above.
@@ -327,8 +331,11 @@
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
   const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
   const randHex = (n) => { const b = new Uint8Array(n); crypto.getRandomValues(b); return [...b].map((x) => x.toString(16).padStart(2, "0")).join(""); };
-  const isoDate = (d) => d.toISOString().slice(0, 10);
+  const isoDate = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); // local date, not UTC
   const addDays = (days) => { const d = new Date(); d.setDate(d.getDate() + days); return isoDate(d); };
+  const plusDays = (iso, n) => { const d = new Date(iso + "T00:00"); d.setDate(d.getDate() + n); return isoDate(d); };
+  // Per-user data kept in this browser. Cleared only on an explicit sign-out, not on session expiry.
+  const clearUserData = () => [K.trips, K.bookings, K.saved, K.traveler].forEach((k) => localStorage.removeItem(k));
   const toast = (msg) => { const t = $("toast"); t.textContent = msg; t.classList.remove("hidden"); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.add("hidden"), 3500); };
 
   let catalog = null;
@@ -339,9 +346,11 @@
   let busy = false;
 
   // ---------- API ----------
-  async function api(path, body) {
-    const headers = { "content-type": "application/json", authorization: "Bearer " + auth.idToken };
-    const res = await fetch(path, { method: "POST", headers, body: JSON.stringify(body) });
+  async function api(path, body, method = "POST") {
+    const token = await freshToken();
+    if (!token) { signedOut(); throw new Error("Your session ended. Please sign in again."); }
+    const headers = { "content-type": "application/json", authorization: "Bearer " + token };
+    const res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
     if (res.status === 401) { signedOut(); throw new Error("Your session ended. Please sign in again."); }
     const data = await res.json().catch(() => ({}));
     if (!res.ok || data.error) throw new Error(data.error || "Something went wrong. Please try again.");
@@ -356,13 +365,32 @@
   // ---------- sign-in (Cognito hosted UI, authorization code with PKCE) ----------
   const AUTH_CFG = window.APP_CONFIG || {};
   const COGNITO = AUTH_CFG.domain ? `https://${AUTH_CFG.domain}.auth.${AUTH_CFG.region}.amazoncognito.com` : "";
-  const auth = { idToken: sessionStorage.getItem("ta.idToken") || "", email: "" };
+  const auth = { idToken: sessionStorage.getItem("ta.idToken") || "", refreshToken: sessionStorage.getItem("ta.refresh") || "", email: "" };
   const redirectUri = () => location.origin + location.pathname;
   const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   const randomVerifier = () => { const b = new Uint8Array(48); crypto.getRandomValues(b); return b64url(b); };
   const challengeOf = async (v) => b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v)));
   function emailFrom(idToken) {
     try { const p = idToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); return JSON.parse(atob(p)).email || ""; } catch (e) { return ""; }
+  }
+  const tokenExp = (t) => { try { return JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).exp * 1000; } catch (e) { return 0; } };
+  let refreshing = null;
+  // Returns a usable ID token, refreshing it with the refresh token when it is about to expire.
+  async function freshToken() {
+    if (!auth.idToken) return "";
+    if (tokenExp(auth.idToken) - Date.now() > 60e3) return auth.idToken;
+    if (!auth.refreshToken || !COGNITO) return "";
+    refreshing = refreshing || (async () => {
+      const res = await fetch(`${COGNITO}/oauth2/token`, { method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ grant_type: "refresh_token", client_id: AUTH_CFG.clientId, refresh_token: auth.refreshToken }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.id_token) return "";
+      auth.idToken = data.id_token; auth.email = emailFrom(data.id_token);
+      sessionStorage.setItem("ta.idToken", auth.idToken);
+      return auth.idToken;
+    })();
+    try { return await refreshing; } finally { refreshing = null; }
   }
   async function login() {
     if (!COGNITO) { toast("Sign-in is not configured for this deployment."); return; }
@@ -386,10 +414,14 @@
     sessionStorage.removeItem("ta.pkce");
     if (!res.ok || !data.id_token) { toast("Sign-in did not complete. Please try again."); return; }
     auth.idToken = data.id_token; auth.email = emailFrom(data.id_token);
+    auth.refreshToken = data.refresh_token || "";
     sessionStorage.setItem("ta.idToken", auth.idToken);
+    sessionStorage.setItem("ta.refresh", auth.refreshToken);
   }
   function logout() {
-    sessionStorage.removeItem("ta.idToken"); auth.idToken = "";
+    clearUserData();
+    sessionStorage.removeItem("ta.idToken"); sessionStorage.removeItem("ta.refresh");
+    auth.idToken = ""; auth.refreshToken = "";
     if (COGNITO) location.assign(`${COGNITO}/logout?${new URLSearchParams({ client_id: AUTH_CFG.clientId, logout_uri: redirectUri() })}`);
     else location.reload();
   }
@@ -398,7 +430,8 @@
     $("signOut").hidden = !auth.idToken;
   }
   function signedOut() {
-    auth.idToken = ""; sessionStorage.removeItem("ta.idToken"); updateAuthUI(); show("view-signin");
+    auth.idToken = ""; auth.refreshToken = ""; sessionStorage.removeItem("ta.idToken"); sessionStorage.removeItem("ta.refresh");
+    updateAuthUI(); show("view-signin");
   }
   $("signInBtn").addEventListener("click", login);
   $("signOut").addEventListener("click", logout);
@@ -409,7 +442,10 @@
     if (!auth.idToken && view !== "view-signin") view = "view-signin";
     views.forEach((v) => $(v).classList.toggle("hidden", v !== view));
     const tabFor = { "view-search": state.mode === "hotels" ? "hotels" : "flights", "view-results": state.mode === "hotels" ? "hotels" : "flights", "view-trips": "trips", "view-assistant": "assistant" };
-    document.querySelectorAll("nav.tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.go === tabFor[view])));
+    document.querySelectorAll("nav.tabs button").forEach((b) => {
+      b.setAttribute("aria-selected", String(b.dataset.go === tabFor[view]));
+      b.tabIndex = b.dataset.go === tabFor[view] ? 0 : -1; // roving tabindex: one tab stop for the tablist
+    });
     $("heroTitle").textContent = view === "view-assistant" ? "Ask TravelAgent" : view === "view-trips" ? "Your trips" : "Book flights and hotels in one place";
     $("heroSub").textContent = view === "view-assistant" ? "Plain-language help for flights, hotels, weather and bookings." : view === "view-trips" ? "Everything you have booked, in one list." : "Compare fares, see the full total before you pay, and keep every trip in one list.";
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -435,7 +471,7 @@
     $("fDate").min = isoDate(new Date()); $("fDate").value = addDays(30);
     $("hIn").min = isoDate(new Date()); $("hIn").value = addDays(30);
     $("hOut").min = $("hIn").value; $("hOut").value = addDays(33);
-    $("hIn").addEventListener("change", () => { $("hOut").min = $("hIn").value; if ($("hOut").value <= $("hIn").value) $("hOut").value = addDays(1 + Math.round((new Date($("hIn").value) - new Date()) / 864e5)); });
+    $("hIn").addEventListener("change", () => { $("hOut").min = $("hIn").value; if ($("hOut").value <= $("hIn").value) $("hOut").value = plusDays($("hIn").value, 1); });
     $("popular").innerHTML = [
       ["Delhi → Goa", "flight", "DEL", "GOI"], ["Mumbai → Bengaluru", "flight", "BOM", "BLR"], ["Hotels in Goa", "hotel", "Goa"], ["Hotels in Mumbai", "hotel", "Mumbai"],
     ].map((c) => `<button class="chip" type="button" data-pop='${esc(JSON.stringify(c))}'>${esc(c[0])}</button>`).join("");
@@ -633,7 +669,7 @@
       reviewDlg.close();
       renderBookings(booked.booking_id);
       show("view-trips");
-      toast(`Booked: ${booked.name}. Reference ${booked.booking_id}.`);
+      toast(`Demo booking saved: ${booked.name}. Reference ${booked.booking_id}.`);
     } catch (err) {
       showReviewError(err.message);
       $("reviewConfirm").disabled = false;
@@ -661,6 +697,15 @@
       <button class="btn ghost small no-print" id="printItinerary" type="button">Print itinerary</button>`;
     $("printItinerary").addEventListener("click", () => window.print());
   }
+
+  $("deleteData").addEventListener("click", async () => {
+    if (!confirm("Delete your chat history and bookings? This cannot be undone.")) return;
+    try {
+      await api("/api/me", undefined, "DELETE");
+      toast("Your data was deleted. Signing you out.");
+      setTimeout(logout, 1200);
+    } catch (err) { toast(err.message); }
+  });
 
   // ---------- assistant ----------
   const log = $("log"), prompt = $("prompt");
@@ -720,8 +765,7 @@
     const typing = bubble("agent", '<span class="dots" role="img" aria-label="Assistant is typing"><span></span><span></span><span></span></span>');
     const done = (html, plain, err, tools) => { typing.remove(); bubble("agent", html, err ? "error" : ""); t.messages.push({ role: "agent", text: plain, error: err, tools }); save(K.trips, trips); };
     try {
-      const traveler = localStorage.getItem(K.traveler) || "traveler-001";
-      const data = await api("/api/chat", { prompt: text, traveler_id: traveler, trip_id: currentTrip });
+      const data = await api("/api/chat", { prompt: text, trip_id: currentTrip }); // traveller comes from the token
       const tools = (data.tools_used || []).map((x) => x.split("___").pop());
       const badges = tools.length ? `<div style="margin-top:6px">${tools.map((x) => `<span class="tag">${esc(x)}</span>`).join("")}</div>` : "";
       done(md(data.answer || "(no answer)") + badges, data.answer || "", false, tools);
@@ -738,6 +782,17 @@
   prompt.addEventListener("input", grow);
 
   // ---------- top navigation ----------
+  // Arrow keys move between the tabs (WAI tabs pattern). Each tab controls the main content.
+  document.querySelectorAll("nav.tabs button").forEach((b) => b.setAttribute("aria-controls", "content"));
+  document.querySelector("nav.tabs").addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    const tabs = [...document.querySelectorAll("nav.tabs button")];
+    const i = tabs.indexOf(document.activeElement);
+    if (i < 0) return;
+    e.preventDefault();
+    const next = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+    next.focus(); next.click();
+  });
   document.querySelectorAll("[data-go]").forEach((el) => el.addEventListener("click", (e) => {
     e.preventDefault();
     const go = el.dataset.go;

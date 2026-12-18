@@ -150,6 +150,31 @@ def test_bad_json_is_rejected(stub):
     assert post("/api/chat", "{not json")["statusCode"] == 400
 
 
+def test_runtime_error_code_is_not_shown_to_the_browser(monkeypatch):
+    monkeypatch.setattr(web, "_runtime", StubRuntime(answer={"answer": "busy", "tools_used": [], "error": "ThrottlingException"}))
+    monkeypatch.setenv("RUNTIME_ARN", "arn")
+    res = post("/api/chat", GOOD)
+    data = json.loads(res["body"])
+    assert res["statusCode"] == 200 and data["answer"] == "busy"
+    assert "error" not in data and "ThrottlingException" not in res["body"]
+
+
+def test_page_csp_allows_only_the_hashed_inline_scripts():
+    import base64
+    import hashlib
+    import re
+
+    res = call("GET", "/")
+    csp = res["headers"]["content-security-policy"]
+    script_src = re.search(r"script-src ([^;]+);", csp).group(1)
+    assert "unsafe-inline" not in script_src and "'self'" not in script_src
+    scripts = re.findall(r"<script>(.*?)</script>", res["body"], re.S)
+    assert len(scripts) == 2
+    for body in scripts:
+        digest = base64.b64encode(hashlib.sha256(body.encode()).digest()).decode()
+        assert f"'sha256-{digest}'" in script_src
+
+
 # ---- real token verification, with a local RSA key standing in for Cognito's JWKS ----
 import time  # noqa: E402
 
@@ -210,3 +235,78 @@ def test_access_token_is_not_accepted_for_the_api(real_verifier):
 def test_token_signed_with_another_key_is_rejected(real_verifier):
     other = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     assert web._verified_user({"authorization": "Bearer " + _token(other)}) is None
+
+
+# ---- per-user booking keys and DELETE /api/me, with DynamoDB on moto and a fake AgentCore Memory client ----
+import boto3 as _boto3  # noqa: E402
+from moto import mock_aws  # noqa: E402
+
+BOOK = {"hotel_id": "HTL-GOA-02", "check_in": "2030-03-01", "check_out": "2030-03-03", "guests": 2,
+        "amount_inr": 12400, "idempotency_key": "web-key-00001"}
+
+
+@pytest.fixture
+def aws_tables(monkeypatch):
+    monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "testing")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
+    monkeypatch.setenv("MEMORY_ID", "mem-test")
+    monkeypatch.setattr(web.tools, "IDEMPOTENCY_TABLE", "travel-booking-idempotency")
+    with mock_aws():
+        resource = _boto3.resource("dynamodb", region_name="us-east-1")
+        resource.create_table(
+            TableName="travel-booking-idempotency",
+            KeySchema=[{"AttributeName": "idempotency_key", "KeyType": "HASH"}],
+            AttributeDefinitions=[{"AttributeName": "idempotency_key", "AttributeType": "S"}],
+            BillingMode="PAY_PER_REQUEST",
+        )
+        monkeypatch.setattr(web.tools, "_table", None)
+        yield resource.Table("travel-booking-idempotency")
+
+
+class FakeMemory:
+    """Two pages of sessions, one event each, and one fact record. Enough to test pagination and deletion."""
+
+    def __init__(self):
+        self.deleted_events, self.deleted_records = [], []
+
+    def list_sessions(self, **kwargs):
+        if "nextToken" not in kwargs:
+            return {"sessionSummaries": [{"sessionId": "trip-a"}], "nextToken": "page2"}
+        return {"sessionSummaries": [{"sessionId": "checkpoint-trip-a"}]}
+
+    def list_events(self, sessionId, **kwargs):
+        return {"events": [{"eventId": sessionId + "-e1"}]}
+
+    def delete_event(self, **kwargs):
+        self.deleted_events.append(kwargs)
+
+    def list_memory_records(self, namespace, **kwargs):
+        if namespace.endswith("/facts"):
+            return {"memoryRecordSummaries": [{"memoryRecordId": "rec-1"}]}
+        return {"memoryRecordSummaries": []}
+
+    def delete_memory_record(self, **kwargs):
+        self.deleted_records.append(kwargs)
+
+
+def test_booking_key_is_scoped_to_the_signed_in_user(aws_tables):
+    assert post("/api/book", BOOK)["statusCode"] == 200
+    item = aws_tables.get_item(Key={"idempotency_key": "user-sub-123#web-key-00001"})["Item"]
+    assert item["booking"]["owner"] == "user-sub-123"
+
+
+def test_delete_me_requires_sign_in(aws_tables):
+    assert call("DELETE", "/api/me", headers={})["statusCode"] == 401
+
+
+def test_delete_me_erases_this_users_memory_and_bookings(aws_tables, monkeypatch):
+    fake = FakeMemory()
+    monkeypatch.setattr(web, "_runtime", fake)
+    post("/api/book", BOOK)
+    res = call("DELETE", "/api/me", headers=SIGNED_IN)
+    assert res["statusCode"] == 200
+    assert json.loads(res["body"])["deleted"] == {"memory_events": 2, "memory_records": 1, "bookings": 1}
+    assert [e["sessionId"] for e in fake.deleted_events] == ["trip-a", "checkpoint-trip-a"]
+    assert fake.deleted_records == [{"memoryId": "mem-test", "memoryRecordId": "rec-1"}]
+    assert aws_tables.scan()["Count"] == 0

@@ -29,6 +29,7 @@ Rules:
 - Before any booking, call the hotel quote tool, show the exact total in INR, and book only after the traveler confirms that total in this conversation.
 - For each new booking, pass the quoted total as amount_inr and a new idempotency_key.
 - If a booking is refused by policy, say so plainly and suggest a lower-cost option or the app's confirmation flow.
+- Weather, flight and hotel data in this demo are sample data, not live supplier feeds. Say so whenever you give a forecast, fare or rate.
 - Decline visa, legal and medical questions in one sentence.
 - Never ask for or repeat card numbers, passport numbers or government IDs.
 - Keep answers short. Use a short list for itineraries."""

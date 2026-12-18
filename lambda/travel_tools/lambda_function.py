@@ -201,6 +201,10 @@ def book_hotel(args: dict) -> dict:
     key = args.get("idempotency_key")
     if not isinstance(key, str) or not 8 <= len(key) <= 100:
         raise ToolError("idempotency_key must be a string of 8 to 100 characters")
+    # Keys are scoped to the owner (the signed-in user's Cognito sub; "agent" for Gateway calls),
+    # so two users who pick the same key never see each other's booking.
+    owner = str(args.get("owner") or "agent")[:128]
+    scope = f"{owner}#{key}"
 
     total = hotel["rate_inr"] * nights * _rooms(guests)
     if amount != total:
@@ -209,7 +213,8 @@ def book_hotel(args: dict) -> dict:
         raise ToolError(f"booking total {total} exceeds the {BOOKING_HARD_CAP_INR} INR limit that needs traveler confirmation")
 
     booking = {
-        "booking_id": "BK-" + hashlib.sha256(key.encode()).hexdigest()[:10].upper(),
+        "booking_id": "BK-" + hashlib.sha256(scope.encode()).hexdigest()[:10].upper(),
+        "owner": owner,
         "hotel_id": hotel["hotel_id"],
         "name": hotel["name"],
         "check_in": start.isoformat(),
@@ -220,20 +225,18 @@ def book_hotel(args: dict) -> dict:
     }
     try:
         _get_table().put_item(
-            Item={"idempotency_key": key, "booking": booking},
+            Item={"idempotency_key": scope, "booking": booking},
             ConditionExpression="attribute_not_exists(idempotency_key)",
         )
     except ClientError as exc:
         if exc.response["Error"]["Code"] != "ConditionalCheckFailedException":
             raise
-        stored = _get_table().get_item(Key={"idempotency_key": key}).get("Item", {}).get("booking")
-        if not stored or (stored["hotel_id"], stored["check_in"], stored["check_out"]) != (
-            booking["hotel_id"],
-            booking["check_in"],
-            booking["check_out"],
-        ):
+        stored = _get_table().get_item(Key={"idempotency_key": scope}).get("Item", {}).get("booking")
+        fields = ("owner", "hotel_id", "check_in", "check_out", "guests", "total_inr")
+        if not stored or any(stored[f] != booking[f] for f in fields):
             raise ToolError("idempotency_key was already used for a different booking") from exc
-        return {**stored, "duplicate": True}
+        # DynamoDB returns numbers as Decimal, which the Gateway cannot serialize. Cast back to int.
+        return {**stored, "guests": int(stored["guests"]), "total_inr": int(stored["total_inr"]), "duplicate": True}
     return {**booking, "duplicate": False}
 
 
@@ -241,7 +244,8 @@ def get_weather(args: dict) -> dict:
     city = _city(args.get("city"))
     day = _date(args.get("date"), "date").isoformat()
     high, low, summary = WEATHER[city]
-    return {"city": city, "date": day, "high_c": high, "low_c": low, "summary": summary, "source": "mock-forecast"}
+    return {"city": city, "date": day, "high_c": high, "low_c": low, "summary": summary, "source": "mock-forecast",
+            "note": "Sample data for this demo, not a live forecast."}
 
 
 TOOLS = {
@@ -266,8 +270,10 @@ def lambda_handler(event, context):
     if handler is None:
         logger.warning("unknown tool requested: %s", tool)
         return {"error": f"unknown tool '{tool}'"}
+    if not isinstance(event, dict):
+        return {"error": "tool arguments must be a JSON object"}
     try:
-        result = handler(event or {})
+        result = handler(event)
     except ToolError as exc:
         logger.info("tool=%s rejected: %s", tool, exc)
         return {"error": str(exc)}

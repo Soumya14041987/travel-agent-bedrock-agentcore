@@ -23,12 +23,21 @@ def main() -> int:
         print(f"runtime '{RUNTIME_NAME}' not found in {SPEC}", file=sys.stderr)
         return 1
 
-    runtime["envVars"] = [{"name": k, "value": os.environ[k]} for k in ENV_KEYS if os.environ.get(k)]
+    # Keep variables this script does not manage; replace only the ones it sets.
+    kept = [e for e in runtime.get("envVars", []) if e.get("name") not in ENV_KEYS]
+    runtime["envVars"] = kept + [{"name": k, "value": os.environ[k]} for k in ENV_KEYS if os.environ.get(k)]
     runtime["additionalPolicies"] = POLICY_FILES
 
     pool = os.environ.get("COGNITO_USER_POOL_ID", "")
     client = os.environ.get("COGNITO_CLIENT_ID", "")
     region = os.environ.get("AWS_REGION", "us-east-1")
+    if pool and client and os.environ.get("ALLOW_RUNTIME_JWT") != "1":
+        # The runtime still takes traveler_id from the payload, so a JWT authorizer would let any
+        # signed-in user call the runtime as another traveler. Opt in only after the runtime reads
+        # the identity from the verified token (docs/DEPLOYMENT.md, "Read Traveler ID from JWT").
+        print("refusing to enable the Cognito JWT authorizer: set ALLOW_RUNTIME_JWT=1 to override",
+              file=sys.stderr)
+        return 1
     if pool and client:
         runtime["authorizerType"] = "CUSTOM_JWT"
         runtime["authorizerConfiguration"] = {

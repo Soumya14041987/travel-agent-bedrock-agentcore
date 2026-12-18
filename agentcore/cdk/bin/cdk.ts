@@ -22,7 +22,11 @@ try {
       description: stack.description,
       synthesizer: boxProject
         ? new DefaultStackSynthesizer({ bucketPrefix: 'strands-box/' })
-        : new DefaultStackSynthesizer({ qualifier: 'travelai', fileAssetsBucketName: 'ASSET-BUCKET' }),
+        : new DefaultStackSynthesizer({
+            // Set these per account. Unset, CDK uses the bucket that `cdk bootstrap` created for the qualifier.
+            qualifier: process.env.CDK_QUALIFIER ?? 'travelai',
+            ...(process.env.CDK_FILE_ASSETS_BUCKET ? { fileAssetsBucketName: process.env.CDK_FILE_ASSETS_BUCKET } : {}),
+          }),
       application: transformAgentCoreJson(project.agentCoreJson, {
         projectRoot: project.projectRoot,
         credentials: stack.credentials,
